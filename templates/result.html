@@ -94,9 +94,11 @@
                             <div class="text-uppercase small fw-semibold text-secondary tracking-wide mb-3">Verdict & Confidence</div>
                             
                             {% if prediction.prediction_label == 'Fake' %}
-                                <span class="badge bg-black text-white fs-6 px-4 py-2 mb-3" style="background-color: #dc2626 !important; border: none;">SUSPECTED FAKE</span>
+                                <span class="badge bg-black text-white fs-6 px-4 py-2 mb-3" style="background-color: #dc2626 !important; border: none;">SUSPICIOUS REVIEW</span>
                             {% elif prediction.prediction_label == 'Genuine' %}
                                 <span class="badge border border-dark text-black fs-6 px-4 py-2 mb-3" style="border-color: #16a34a !important; color: #16a34a !important;">GENUINE REVIEW</span>
+                            {% elif prediction.prediction_label == 'Low Confidence' %}
+                                <span class="badge bg-light text-secondary border fs-6 px-4 py-2 mb-3">LOW CONFIDENCE (NON-ENGLISH)</span>
                             {% else %}
                                 <span class="badge bg-light text-secondary border fs-6 px-4 py-2 mb-3">INCONCLUSIVE EVIDENCE (40%-60%)</span>
                             {% endif %}
@@ -198,7 +200,7 @@
                             <!-- Positive (Fake) Influencing features -->
                             {% if explanation.fake_indicators %}
                                 <div class="mb-3">
-                                    <div class="small fw-medium text-secondary mb-2">Indicators Leaning Towards FAKE</div>
+                                    <div class="small fw-medium text-secondary mb-2">Indicators Leaning Towards SUSPICIOUS</div>
                                     <div class="d-flex flex-wrap gap-2">
                                         {% for feat in explanation.fake_indicators[:6] %}
                                             <span class="badge bg-black text-white px-2.5 py-1">

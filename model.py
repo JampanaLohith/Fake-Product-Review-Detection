@@ -1,11 +1,81 @@
 import re
 import string
+import logging
 import numpy as np
 import scipy.sparse
 import nltk
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 from nltk.sentiment.vader import SentimentIntensityAnalyzer
+from veritrust import PlatformAdapterRegistry, detect_language, normalize_review
+
+# Structured module-level logger for technical diagnostics
+logger = logging.getLogger("VeriTrust.Extractor")
+
+# Diagnostic Category Constants
+CATEGORY_WAF_BOT_BLOCK = "WAF_BOT_BLOCK"
+CATEGORY_CAPTCHA_CHALLENGE = "CAPTCHA_CHALLENGE"
+CATEGORY_DYNAMIC_SPA_CONTENT = "DYNAMIC_SPA_CONTENT"
+CATEGORY_NETWORK_SSL_ERROR = "NETWORK_SSL_ERROR"
+CATEGORY_HTTP_TIMEOUT = "HTTP_TIMEOUT"
+CATEGORY_ZERO_REVIEWS_FOUND = "ZERO_REVIEWS_FOUND"
+CATEGORY_URL_RESOLUTION_ERROR = "URL_RESOLUTION_ERROR"
+
+ALL_DIAGNOSTIC_CATEGORIES = [
+    CATEGORY_WAF_BOT_BLOCK,
+    CATEGORY_CAPTCHA_CHALLENGE,
+    CATEGORY_DYNAMIC_SPA_CONTENT,
+    CATEGORY_NETWORK_SSL_ERROR,
+    CATEGORY_HTTP_TIMEOUT,
+    CATEGORY_ZERO_REVIEWS_FOUND,
+    CATEGORY_URL_RESOLUTION_ERROR
+]
+
+def classify_extraction_failure(error_msg, resp=None, status_code=None):
+    """
+    Classifies an extraction failure into one of 7 standardized technical categories:
+    - WAF_BOT_BLOCK
+    - CAPTCHA_CHALLENGE
+    - DYNAMIC_SPA_CONTENT
+    - NETWORK_SSL_ERROR
+    - HTTP_TIMEOUT
+    - ZERO_REVIEWS_FOUND
+    - URL_RESOLUTION_ERROR
+    """
+    if resp is not None and status_code is None and hasattr(resp, "status_code"):
+        status_code = resp.status_code
+
+    msg = (error_msg or "").lower()
+
+    # 1. URL resolution, SSRF pre-check, and redirect limit errors
+    if any(k in msg for k in ["invalid or restricted url", "domain name", "port", "not permitted", "redirect loop", "too many redirects", "network validation error"]):
+        return CATEGORY_URL_RESOLUTION_ERROR
+
+    # 2. CAPTCHA and anti-bot challenge prompts
+    if any(k in msg for k in ["captcha", "robot check", "validatecaptcha"]):
+        return CATEGORY_CAPTCHA_CHALLENGE
+
+    # 3. Timeouts
+    if "timed out" in msg or "timeout" in msg:
+        return CATEGORY_HTTP_TIMEOUT
+
+    # 4. SSL and network connection resets
+    if any(k in msg for k in ["ssl", "certificate", "connection refused", "connection reset", "unable to connect"]):
+        return CATEGORY_NETWORK_SSL_ERROR
+
+    # 5. WAF blocks (HTTP 403, 429, 503)
+    if status_code in (403, 429, 503) or any(k in msg for k in ["403", "429", "503", "access denied", "anti-bot", "blocked by"]):
+        return CATEGORY_WAF_BOT_BLOCK
+
+    # 6. Verified zero customer reviews
+    if any(k in msg for k in ["no written customer reviews", "no customer reviews", "zero published", "be the first to review", "not yet reviewed"]):
+        return CATEGORY_ZERO_REVIEWS_FOUND
+
+    # 7. Dynamic client-side SPA rendering (default for empty HTML extractions)
+    if any(k in msg for k in ["javascript", "dynamic", "react", "spa", "bazaarvoice", "client-side", "zero review elements"]):
+        return CATEGORY_DYNAMIC_SPA_CONTENT
+
+    return CATEGORY_DYNAMIC_SPA_CONTENT
 
 # Define local NLTK data directory inside project root to ensure it is packaged by Render/Heroku
 import os
@@ -112,9 +182,11 @@ def extract_dense_features(text):
     ])
 
 
-def classify_probability(prob_fake, lower_thresh=0.40, upper_thresh=0.60):
+def classify_probability(prob_fake, lower_thresh=0.40, upper_thresh=0.60, language=None):
     """
-    Classifies a prediction into Genuine, Fake, or Uncertain based on probability margins.
+    Classifies a prediction into Genuine, Fake, Uncertain, or Low Confidence based on probability margins
+    and detected language.
+    - language in ('hi', 'hinglish'): Low Confidence (model trained strictly on English corpus)
     - prob_fake <= lower_thresh (default 0.40): Genuine
     - prob_fake >= upper_thresh (default 0.60): Fake
     - lower_thresh < prob_fake < upper_thresh (40% to 60%): Uncertain / Inconclusive Evidence
@@ -123,6 +195,8 @@ def classify_probability(prob_fake, lower_thresh=0.40, upper_thresh=0.60):
         tuple: (label: str, confidence_pct: float, is_uncertain: bool)
     """
     prob_genuine = 1.0 - prob_fake
+    if language in ("hi", "hinglish"):
+        return "Low Confidence", round(max(prob_fake, prob_genuine) * 100, 2), True
     if prob_fake >= upper_thresh:
         return "Fake", round(prob_fake * 100, 2), False
     elif prob_fake <= lower_thresh:
@@ -437,6 +511,7 @@ def safe_fetch_url(url, timeout=12, max_redirects=6, return_final_url=False):
             cl = resp.headers.get("Content-Length")
             if cl and cl.isdigit() and int(cl) > MAX_RESPONSE_BYTES:
                 err = "Response size exceeds safe limit (5 MB)."
+                logger.warning("Response payload Content-Length (%s bytes) exceeded limit for %s", cl, current_url)
                 return (None, current_url, err) if return_final_url else (None, err)
 
             content_chunks = []
@@ -445,19 +520,32 @@ def safe_fetch_url(url, timeout=12, max_redirects=6, return_final_url=False):
                 bytes_read += len(chunk)
                 if bytes_read > MAX_RESPONSE_BYTES:
                     err = "Response size exceeds safe limit (5 MB)."
+                    logger.warning("Stream bytes read (%d bytes) exceeded limit for %s", bytes_read, current_url)
                     return (None, current_url, err) if return_final_url else (None, err)
                 content_chunks.append(chunk)
             resp._content = b"".join(content_chunks)
 
+            logger.info("Successfully fetched %s - Status: %d, Length: %d bytes", current_url, resp.status_code, len(resp._content))
             return (resp, current_url, None) if return_final_url else (resp, None)
         except requests.exceptions.Timeout:
             err = "Connection timed out while contacting e-commerce server."
+            logger.error("HTTP Timeout (%ds) connecting to %s", timeout, current_url, exc_info=True)
+            return (None, current_url, err) if return_final_url else (None, err)
+        except requests.exceptions.SSLError as e:
+            err = f"SSL Certificate verification error: {e}"
+            logger.error("SSL Error contacting %s: %s", current_url, e, exc_info=True)
+            return (None, current_url, err) if return_final_url else (None, err)
+        except requests.exceptions.ConnectionError as e:
+            err = f"Unable to connect to e-commerce server: {e}"
+            logger.error("Connection Error contacting %s: %s", current_url, e, exc_info=True)
             return (None, current_url, err) if return_final_url else (None, err)
         except Exception as e:
             err = f"Network request failed: {e}"
+            logger.error("Unexpected network exception contacting %s: %s", current_url, e, exc_info=True)
             return (None, current_url, err) if return_final_url else (None, err)
             
     err = "Too many redirects encountered."
+    logger.warning("Redirect hop limit exceeded (%d hops) for %s", max_redirects, url)
     return (None, current_url, err) if return_final_url else (None, err)
 
 
@@ -483,18 +571,32 @@ def resolve_canonical_url(url, timeout=12, max_redirects=6):
     return url, None, "Unable to resolve URL."
 
 
-def fetch_product_reviews(url, product_name):
+ADAPTER_REGISTRY = PlatformAdapterRegistry(default_adapter=lambda u: _scrape_generic_reviews(u))
+ADAPTER_REGISTRY.register("Flipkart", lambda u: _scrape_flipkart_reviews(u))
+ADAPTER_REGISTRY.register("Amazon", lambda u: _scrape_amazon_reviews(u))
+ADAPTER_REGISTRY.register("Myntra", lambda u: _scrape_myntra_reviews(u))
+ADAPTER_REGISTRY.register("Meesho", lambda u: _scrape_meesho_reviews(u))
+ADAPTER_REGISTRY.register("Ajio", lambda u: _scrape_ajio_reviews(u))
+ADAPTER_REGISTRY.register("Croma", lambda u: _scrape_croma_reviews(u))
+ADAPTER_REGISTRY.register("Reliance Digital", lambda u: _scrape_reliance_digital_reviews(u))
+
+
+def fetch_product_reviews(url, product_name, return_category=False):
     """
     Main entry point for fetching real customer reviews from e-commerce product URLs.
     Validates URLs against SSRF and platform restrictions, resolves shortened URLs,
-    extracts available reviews across supported platforms, and returns deduplicated real customer data.
+    dispatches through PlatformAdapterRegistry, normalizes to the common review schema,
+    and returns deduplicated real customer data.
     
     Returns:
-        tuple: (reviews_list, platform_name, error_message)
+        tuple: (reviews_list, platform_name, error_message) or
+               (reviews_list, platform_name, error_message, category) if return_category=True
     """
     is_safe, err = is_safe_url(url)
     if not is_safe:
-        return [], "Unknown", err
+        cat = CATEGORY_URL_RESOLUTION_ERROR
+        logger.warning("SSRF / URL check failed for %s: %s", url, err)
+        return ([], "Unknown", err, cat) if return_category else ([], "Unknown", err)
 
     # 1. Resolve canonical URL to handle shortened links (amzn.in, amzn.to, fkrt.it, dl.flipkart.com)
     canonical_url, _, _ = resolve_canonical_url(url)
@@ -502,38 +604,26 @@ def fetch_product_reviews(url, product_name):
 
     platform = detect_platform(target_url)
 
-    reviews = []
-    error_reason = None
+    reviews, error_reason = ADAPTER_REGISTRY.extract(platform, target_url)
 
-    if platform == "Flipkart":
-        reviews, error_reason = _scrape_flipkart_reviews(target_url)
-    elif platform == "Amazon":
-        reviews, error_reason = _scrape_amazon_reviews(target_url)
-    elif platform == "Myntra":
-        reviews, error_reason = _scrape_myntra_reviews(target_url)
-    elif platform == "Meesho":
-        reviews, error_reason = _scrape_meesho_reviews(target_url)
-    elif platform == "Ajio":
-        reviews, error_reason = _scrape_ajio_reviews(target_url)
-    elif platform == "Croma":
-        reviews, error_reason = _scrape_croma_reviews(target_url)
-    elif platform == "Reliance Digital":
-        reviews, error_reason = _scrape_reliance_digital_reviews(target_url)
-    else:
-        reviews, error_reason = _scrape_generic_reviews(target_url)
-
-    # Deduplicate reviews based on normalized review text
+    # Normalize & deduplicate reviews based on normalized review text
     unique_reviews = []
     seen_texts = set()
     for r in reviews:
-        norm = re.sub(r'\s+', ' ', (r.get("review_text") or "").strip().lower())
+        normalized = normalize_review(
+            r,
+            default_source=f"Live Scraped - {platform}",
+            product_url=target_url,
+        )
+        norm = re.sub(r'\s+', ' ', normalized["review_text"].lower())
         if norm and len(norm) >= 15 and norm not in seen_texts:
             seen_texts.add(norm)
-            unique_reviews.append(r)
+            unique_reviews.append(normalized)
 
     # If actual reviews were successfully extracted, return them
     if unique_reviews:
-        return unique_reviews, platform, None
+        logger.info("Extraction succeeded for %s on %s: %d unique reviews retrieved.", target_url, platform, len(unique_reviews))
+        return (unique_reviews, platform, None, None) if return_category else (unique_reviews, platform, None)
 
     # Extraction failed or 0 reviews found - DO NOT generate synthetic reviews.
     # Return empty list and truthful failure reason.
@@ -541,7 +631,9 @@ def fetch_product_reviews(url, product_name):
         f"Unable to retrieve actual product reviews from {platform}. "
         f"The platform returned no reviews or access was blocked by third-party anti-bot protections."
     )
-    return [], platform, failure_msg
+    category = classify_extraction_failure(failure_msg)
+    logger.warning("Extraction returned 0 reviews for %s (%s). Category: %s. Reason: %s", target_url, platform, category, failure_msg)
+    return ([], platform, failure_msg, category) if return_category else ([], platform, failure_msg)
 
 
 

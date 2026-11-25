@@ -78,7 +78,7 @@ class FullSystemAuditTests(unittest.TestCase):
         )
         resp = self.client.post("/predict", data={"review": review}, follow_redirects=True)
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(b"SUSPECTED FAKE", resp.data)
+        self.assertIn(b"SUSPICIOUS", resp.data)
 
     def test_07_predict_validation_short_and_empty(self):
         """Verify input validation handles empty and short reviews gracefully."""
@@ -254,7 +254,7 @@ class FullSystemAuditTests(unittest.TestCase):
                 self.assertIn(b"Authenticity Score", resp.data)
                 self.assertIn(b"Actual Reviews Collected", resp.data)
                 self.assertIn(b"GENUINE", resp.data)
-                self.assertIn(b"FAKE", resp.data)
+                self.assertIn(b"SUSPICIOUS", resp.data)
 
     def test_20_amazon_http_200_captcha_detection(self):
         """
@@ -585,6 +585,462 @@ class FullSystemAuditTests(unittest.TestCase):
             self.assertEqual(reviews[0]["product_id"], "B0CHX1W1Y2")
             self.assertIn("amazon.in", reviews[0]["product_url"])
             self.assertTrue(reviews[0]["verified"])
+
+    def test_38_diagnostic_failure_categories_classification(self):
+        """
+        Verify that classify_extraction_failure accurately maps error messages
+        to the 7 required technical diagnostic categories.
+        """
+        from model import (
+            classify_extraction_failure,
+            CATEGORY_WAF_BOT_BLOCK,
+            CATEGORY_CAPTCHA_CHALLENGE,
+            CATEGORY_DYNAMIC_SPA_CONTENT,
+            CATEGORY_NETWORK_SSL_ERROR,
+            CATEGORY_HTTP_TIMEOUT,
+            CATEGORY_ZERO_REVIEWS_FOUND,
+            CATEGORY_URL_RESOLUTION_ERROR
+        )
+
+        # 1. URL resolution / SSRF
+        cat = classify_extraction_failure("Invalid or restricted URL: Domain name could not be resolved.")
+        self.assertEqual(cat, CATEGORY_URL_RESOLUTION_ERROR)
+
+        # 2. CAPTCHA challenge
+        cat = classify_extraction_failure("Amazon anti-bot challenge encountered (Robot Check CAPTCHA).")
+        self.assertEqual(cat, CATEGORY_CAPTCHA_CHALLENGE)
+
+        # 3. HTTP Timeout
+        cat = classify_extraction_failure("Connection timed out while contacting e-commerce server.")
+        self.assertEqual(cat, CATEGORY_HTTP_TIMEOUT)
+
+        # 4. SSL / Network Error
+        cat = classify_extraction_failure("SSL Certificate verification error: certificate verify failed")
+        self.assertEqual(cat, CATEGORY_NETWORK_SSL_ERROR)
+
+        # 5. WAF block (HTTP 403 / Access Denied)
+        cat = classify_extraction_failure("Access blocked by Flipkart anti-bot protections (HTTP 403).", status_code=403)
+        self.assertEqual(cat, CATEGORY_WAF_BOT_BLOCK)
+
+        # 6. Verified zero reviews
+        cat = classify_extraction_failure("This product currently has no written customer reviews.")
+        self.assertEqual(cat, CATEGORY_ZERO_REVIEWS_FOUND)
+
+        # 7. Dynamic SPA content
+        cat = classify_extraction_failure("Page loaded successfully, but zero review elements were found. Content requires client-side dynamic JavaScript rendering.")
+        self.assertEqual(cat, CATEGORY_DYNAMIC_SPA_CONTENT)
+
+    def test_39_server_side_exception_logging(self):
+        """
+        Verify that safe_fetch_url logs errors server-side with exc_info=True
+        when network exceptions occur, without exposing tracebacks to visitors.
+        """
+        from model import safe_fetch_url
+        import requests
+
+        with patch("model.is_safe_url", return_value=(True, "https://www.example.com")):
+            with patch("requests.Session.get", side_effect=requests.exceptions.Timeout("Read timeout")):
+                with patch("model.logger.error") as mock_log:
+                    resp, err = safe_fetch_url("https://www.example.com", timeout=5)
+                    self.assertIsNone(resp)
+                    self.assertIn("timed out", err.lower())
+                    mock_log.assert_called_once()
+                    self.assertTrue(mock_log.call_args[1].get("exc_info"))
+
+    def test_40_frontend_category_display_and_direct_text_link(self):
+        """
+        Verify that extraction failure responses render the Category badge
+        and the button to jump directly to manual review text analysis.
+        """
+        with patch("app.is_safe_url", return_value=(True, "https://www.amazon.in/dp/B0CHX1W1Y2")):
+            with patch("app.fetch_product_reviews", return_value=([], "Amazon", "Amazon anti-bot challenge encountered (Robot Check CAPTCHA).", "CAPTCHA_CHALLENGE")):
+                resp = self.client.post("/predict_product", data={"product_url": "https://www.amazon.in/dp/B0CHX1W1Y2"})
+                self.assertEqual(resp.status_code, 200)
+                self.assertIn(b"Category: CAPTCHA_CHALLENGE", resp.data)
+                self.assertIn(b"Analyze Review Text Directly", resp.data)
+                self.assertIn(b"manualAnalyzerSection", resp.data)
+
+    def test_41_direct_review_text_analysis_flow(self):
+        """
+        Verify Phase 4: Direct review-text analysis works independently of product URL extraction.
+        Users can submit review text to /predict and receive model predictions.
+        """
+        review = (
+            "I purchased this laptop three weeks ago for work. The battery lasts about 7 hours. "
+            "The keyboard is comfortable and performance has been very reliable so far."
+        )
+        resp = self.client.post("/predict", data={"review": review}, follow_redirects=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"GENUINE REVIEW", resp.data)
+        self.assertIn(b"Analysis Result", resp.data)
+
+    def test_42_common_review_schema_and_adapter_registry(self):
+        """
+        Verify Phase 2: Standardized 9-field ReviewRecord schema and PlatformAdapterRegistry dispatch.
+        """
+        from veritrust import REVIEW_SCHEMA_FIELDS, normalize_review, PlatformAdapterRegistry
+        from model import ADAPTER_REGISTRY
+
+        norm = normalize_review({"review_text": "Solid product with good build quality."}, default_source="UnitTest")
+        for field in REVIEW_SCHEMA_FIELDS:
+            self.assertIn(field, norm)
+        self.assertIsNone(norm["verified"])
+        self.assertEqual(norm["language"], "en")
+
+        for plat in ["amazon", "flipkart", "myntra", "meesho", "ajio", "croma", "reliance digital"]:
+            self.assertIn(plat, ADAPTER_REGISTRY.list_platforms())
+
+        reg = PlatformAdapterRegistry(default_adapter=lambda u: ([], "default"))
+        reg.register("TestShop", lambda u: ([{"review_text": "Works nicely"}], None))
+        revs, err = reg.extract("TestShop", "https://testshop.example/p/1")
+        self.assertEqual(len(revs), 1)
+        self.assertIsNone(err)
+
+    def test_43_hindi_hinglish_low_confidence(self):
+        """
+        Verify that Hindi (Devanagari) and Hinglish reviews are marked 'Low Confidence'
+        rather than receiving a confident Genuine or Suspicious label.
+        """
+        from model import classify_probability
+        from veritrust import detect_language
+
+        hindi_text = "यह फोन बहुत अच्छा है और इसकी बैटरी लाइफ भी काफी बढ़िया है।"
+        hinglish_text = "Bhai yeh phone bahut accha hai, paisa vasool product hai aur battery bhi mast chalti hai."
+        english_text = "I bought this phone last week and the battery life is very reliable."
+
+        self.assertEqual(detect_language(hindi_text), "hi")
+        self.assertEqual(detect_language(hinglish_text), "hinglish")
+        self.assertEqual(detect_language(english_text), "en")
+
+        label_hi, _, unc_hi = classify_probability(0.95, language="hi")
+        label_hg, _, unc_hg = classify_probability(0.05, language="hinglish")
+        self.assertEqual(label_hi, "Low Confidence")
+        self.assertTrue(unc_hi)
+        self.assertEqual(label_hg, "Low Confidence")
+        self.assertTrue(unc_hg)
+
+        # Verify /api/analyze marks Hinglish as Low Confidence
+        api_resp = self.client.post("/api/analyze", json={"review": hinglish_text})
+        self.assertEqual(api_resp.status_code, 200)
+        data = api_resp.get_json()
+        self.assertEqual(data["prediction"], "Low Confidence")
+        self.assertEqual(data["language"], "hinglish")
+        self.assertTrue(data["is_uncertain"])
+
+        # Verify /predict UI renders Low Confidence badge for Hindi
+        ui_resp = self.client.post("/predict", data={"review": hindi_text}, follow_redirects=True)
+        self.assertEqual(ui_resp.status_code, 200)
+        self.assertIn(b"LOW CONFIDENCE", ui_resp.data)
+
+    def test_44_dashboard_primary_model_name_fix(self):
+        """
+        Verify that /dashboard reads primary_model_name ('Random Forest') from model_metadata.json
+        instead of falling back to 'Logistic Regression'.
+        """
+        resp = self.client.get("/dashboard")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"active Random Forest model", resp.data)
+
+    def test_45_csv_upload_valid_and_alternate_columns(self):
+        """
+        Verify valid CSV upload with alternate column names, rating parsing,
+        SHA-256 author hashing, sample CSV download, and User-Provided notice.
+        """
+        import io
+        import hashlib
+        from veritrust import parse_rating
+
+        self.assertEqual(parse_rating("4"), 4.0)
+        self.assertEqual(parse_rating("4.0"), 4.0)
+        self.assertEqual(parse_rating("4/5"), 4.0)
+        self.assertEqual(parse_rating("4 stars"), 4.0)
+        self.assertIsNone(parse_rating("invalid"))
+
+        csv_rows = ["comment,stars,review date,verified purchase,reviewer"]
+        for i in range(11):
+            csv_rows.append(f'"This laptop works very reliably for daily coding work #{i}.",4/5,2026-10-0{i%9+1},yes,Alice_{i}')
+        csv_bytes = "\n".join(csv_rows).encode("utf-8")
+
+        resp = self.client.post(
+            "/upload_csv",
+            data={
+                "csv_file": (io.BytesIO(csv_bytes), "reviews.csv"),
+                "product_name": "Test Laptop Pro",
+                "platform_name": "Amazon",
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"CSV upload", resp.data)
+        self.assertIn(b"were provided by the user", resp.data)
+        self.assertIn(b"11 reviews uploaded, 11 analyzed, 0 removed", resp.data)
+
+        # Verify author name was SHA-256 hashed in DB (raw name must not be stored)
+        conn = get_db_connection()
+        try:
+            row = conn.execute(
+                "SELECT author FROM product_reviews WHERE review_text LIKE '%daily coding work #0%'"
+            ).fetchone()
+            expected_hash = hashlib.sha256(b"Alice_0").hexdigest()
+            self.assertEqual(row["author"], expected_hash)
+        finally:
+            conn.close()
+
+        # Verify downloadable sample CSV template
+        dl_resp = self.client.get("/download_sample_csv")
+        self.assertEqual(dl_resp.status_code, 200)
+        self.assertIn(b"review_text,rating,date,verified,author", dl_resp.data)
+
+    def test_46_csv_semicolon_latin1_and_missing_text_column(self):
+        """
+        Verify semicolon delimiter, latin-1 encoding fallback, and clear error
+        listing found vs. accepted columns when the text column is missing.
+        """
+        import io
+        from veritrust import parse_csv_reviews
+
+        # Semicolon + latin-1
+        latin1_csv = "body;score\n\"Café quality headphones, very comfortable fit.\";5\n".encode("latin-1")
+        records, meta, err = parse_csv_reviews(latin1_csv, filename="latin1.csv")
+        self.assertIsNone(err)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["rating"], 5.0)
+        self.assertIn("Café", records[0]["review_text"])
+
+        # Missing text column
+        bad_csv = b"title,stars,author\nGreat item,5,Bob\n"
+        records, meta, err = parse_csv_reviews(bad_csv, filename="bad.csv")
+        self.assertEqual(len(records), 0)
+        self.assertIn("Columns found: [title, stars, author]", err)
+        self.assertIn("Accepted text column names:", err)
+
+    def test_47_csv_security_limits_and_binary_validation(self):
+        """
+        Verify >2 MB rejection, Flask MAX_CONTENT_LENGTH, binary content rejection
+        even with .csv extension, empty file rejection, and >500 rows truncation notice.
+        """
+        import io
+        from veritrust import parse_csv_reviews
+
+        # Empty file
+        _, _, err_empty = parse_csv_reviews(b"", filename="empty.csv")
+        self.assertIn("empty", err_empty.lower())
+
+        # Binary PNG signature disguised as .csv
+        _, _, err_bin = parse_csv_reviews(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", filename="fake.csv")
+        self.assertIn("binary", err_bin.lower())
+
+        # > 2 MB CSV bytes
+        oversized = b"review_text\n" + (b"This is a valid test review sentence.\n" * 60000)
+        self.assertGreater(len(oversized), 2 * 1024 * 1024)
+        _, _, err_big = parse_csv_reviews(oversized, filename="big.csv")
+        self.assertIn("2 MB", err_big)
+
+        # Flask MAX_CONTENT_LENGTH (> 3 MB) returns 413
+        too_large_resp = self.client.post(
+            "/upload_csv",
+            data={"csv_file": (io.BytesIO(b"a" * (3 * 1024 * 1024 + 1024)), "huge.csv")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(too_large_resp.status_code, 413)
+
+        # > 500 rows truncation notice
+        rows_505 = ["review_text"] + [
+            f"Genuine product review number {i} with enough words to pass validation." for i in range(505)
+        ]
+        csv_505 = "\n".join(rows_505).encode("utf-8")
+        resp_505 = self.client.post(
+            "/upload_csv",
+            data={"csv_file": (io.BytesIO(csv_505), "many.csv"), "product_name": "505 Test"},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(resp_505.status_code, 200)
+        self.assertIn(b"only the first 500 were analyzed", resp_505.data)
+
+    def test_48_csv_formula_injection_preservation_and_xss_escaping(self):
+        """
+        Verify =,+,-,@ are NOT altered before ML or in DB, ARE neutralized on CSV export,
+        and <script> XSS payloads are auto-escaped in HTML templates.
+        """
+        import io
+        from veritrust import sanitize_csv_cell
+
+        self.assertEqual(sanitize_csv_cell("=CMD('calc')"), "'=CMD('calc')")
+        self.assertEqual(sanitize_csv_cell("+1+1"), "'+1+1")
+        self.assertEqual(sanitize_csv_cell("-1+1"), "'-1+1")
+        self.assertEqual(sanitize_csv_cell("@SUM(A1:A2)"), "'@SUM(A1:A2)")
+        self.assertEqual(sanitize_csv_cell("Normal text"), "Normal text")
+
+        formula_text = "=HYPERLINK(\"http://evil.example\") this product works fine <script>alert(1)</script>"
+        csv_bytes = f'review_text\n"{formula_text.replace(chr(34), chr(34)*2)}"\n'.encode("utf-8")
+        resp = self.client.post(
+            "/upload_csv",
+            data={
+                "csv_file": (io.BytesIO(csv_bytes), "formula.csv"),
+                "product_name": "<script>alert('xss')</script>Phone",
+            },
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        # Original text preserved in DB (not prefixed with ')
+        conn = get_db_connection()
+        try:
+            row = conn.execute(
+                "SELECT review_text FROM product_reviews WHERE review_text LIKE '=HYPERLINK%'"
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertTrue(row["review_text"].startswith("=HYPERLINK"))
+        finally:
+            conn.close()
+
+        # XSS auto-escaped in HTML
+        self.assertNotIn(b"<script>alert(1)</script>", resp.data)
+        self.assertNotIn(b"<script>alert('xss')</script>", resp.data)
+        self.assertIn(b"&lt;script&gt;alert(1)&lt;/script&gt;", resp.data)
+
+    def test_49_duplicates_short_empty_and_zero_valid_reviews(self):
+        """
+        Verify duplicates, <3-word reviews, and empty rows are removed, duplicate count
+        is stored/displayed, and model.predict_proba is NEVER called for 0 valid reviews.
+        """
+        import io
+
+        csv_dup = (
+            "review_text\n"
+            "\"\"\n"
+            "\"Too short\"\n"
+            "\"This headphones battery lasts all day long.\"\n"
+            "\"  THIS HEADPHONES BATTERY LASTS ALL DAY LONG. \"\n"
+            "\"Comfortable ear cushions and clear microphone quality.\"\n"
+        ).encode("utf-8")
+
+        resp = self.client.post(
+            "/upload_csv",
+            data={"csv_file": (io.BytesIO(csv_dup), "dups.csv"), "product_name": "Dup Test"},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"5 reviews uploaded, 2 analyzed, 3 removed", resp.data)
+        self.assertIn(b"1 duplicate reviews found (possible copy-paste)", resp.data)
+
+        # 0 valid reviews -> model.predict_proba must NEVER be called
+        csv_zero = b"review_text\n\"\"\n\"ok\"\n\"hi there\"\n"
+        with patch("app.model.predict_proba") as mock_predict:
+            resp_zero = self.client.post(
+                "/upload_csv",
+                data={"csv_file": (io.BytesIO(csv_zero), "zero.csv")},
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
+            self.assertEqual(resp_zero.status_code, 200)
+            mock_predict.assert_not_called()
+            self.assertIn(b"No valid reviews remained", resp_zero.data)
+
+    def test_50_hindi_hinglish_low_confidence_and_reliable_verdict_threshold(self):
+        """
+        Verify Hindi/Hinglish CSV rows are marked Low Confidence, language breakdown is shown,
+        and reliable_verdict requires >= 10 English judgeable reviews (9 EN + 3 HI/HG = withheld).
+        """
+        import io
+
+        rows = ["review_text"]
+        for i in range(9):
+            rows.append(f"This mechanical keyboard works reliably for daily office typing #{i}.")
+        rows.append("यह प्रोडक्ट बहुत अच्छा है और इसकी क्वालिटी काफी बढ़िया है।")
+        rows.append("Bhai yeh product bahut accha hai, paisa vasool hai aur battery bhi mast hai.")
+        rows.append("Bilkul bekar product hai yaar, mat lena bhai paisa barbad.")
+        csv_bytes = "\n".join(rows).encode("utf-8")
+
+        resp = self.client.post(
+            "/upload_csv",
+            data={"csv_file": (io.BytesIO(csv_bytes), "mixed_lang.csv"), "product_name": "Mixed Lang Item"},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"LOW CONFIDENCE (NON-ENGLISH)", resp.data)
+        self.assertIn(b"English: 9", resp.data)
+        self.assertIn(b"Hindi: 1", resp.data)
+        self.assertIn(b"Hinglish: 2", resp.data)
+        self.assertIn(b"Not enough data for a reliable product-level result", resp.data)
+        self.assertIn(b"INSUFFICIENT DATA FOR VERDICT", resp.data)
+
+    def test_51_bulk_paste_all_separators_and_missing_signals(self):
+        """
+        Verify bulk paste supports blank_line, one_per_line, and triple_dash separators,
+        and reports missing rating/date/verified signals truthfully.
+        """
+        from veritrust import parse_pasted_reviews
+
+        # 1. blank_line
+        recs_bl, _, err_bl = parse_pasted_reviews(
+            "First review with enough words.\n\nSecond review with enough words.",
+            separator="blank_line",
+        )
+        self.assertIsNone(err_bl)
+        self.assertEqual(len(recs_bl), 2)
+
+        # 2. one_per_line
+        recs_ol, _, err_ol = parse_pasted_reviews(
+            "First line review text here.\nSecond line review text here.",
+            separator="one_per_line",
+        )
+        self.assertIsNone(err_ol)
+        self.assertEqual(len(recs_ol), 2)
+
+        # 3. triple_dash
+        recs_td, _, err_td = parse_pasted_reviews(
+            "Review one across\ntwo lines.\n---\nReview two also valid.",
+            separator="triple_dash",
+        )
+        self.assertIsNone(err_td)
+        self.assertEqual(len(recs_td), 2)
+
+        # End-to-end POST /paste_reviews (<10 reviews -> withheld verdict + missing signals notice)
+        resp = self.client.post(
+            "/paste_reviews",
+            data={
+                "bulk_reviews": "Great sound quality and comfortable fit.\n---\nBattery lasts around eight hours daily.",
+                "separator": "triple_dash",
+                "product_name": "Pasted Earbuds",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"Pasted reviews", resp.data)
+        self.assertIn(b"rating, date, verified", resp.data)
+        self.assertIn(b"Not enough data for a reliable product-level result", resp.data)
+
+    def test_52_rate_limiting_and_honest_metrics_notice(self):
+        """
+        Verify rate limiting on /upload_csv and /paste_reviews, and honest synthetic-data
+        metrics notices on /dashboard and /report.
+        """
+        from app import RATE_LIMIT_STORE, RATE_LIMIT_MAX_REQUESTS
+
+        RATE_LIMIT_STORE.clear()
+        try:
+            for _ in range(RATE_LIMIT_MAX_REQUESTS):
+                r = self.client.post("/paste_reviews", data={"bulk_reviews": ""})
+                self.assertIn(r.status_code, (200, 302))
+            # Next request in window must be rate-limited (429)
+            r_429 = self.client.post("/paste_reviews", data={"bulk_reviews": "Test review text here."})
+            self.assertEqual(r_429.status_code, 429)
+        finally:
+            RATE_LIMIT_STORE.clear()
+
+        expected_notice = b"The current model was trained mostly on synthetic data. These metrics do not reflect performance on real marketplace reviews."
+        dash_resp = self.client.get("/dashboard")
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertIn(expected_notice, dash_resp.data)
+
+        rep_resp = self.client.get("/report")
+        self.assertEqual(rep_resp.status_code, 200)
+        self.assertIn(expected_notice, rep_resp.data)
 
 if __name__ == "__main__":
     unittest.main()

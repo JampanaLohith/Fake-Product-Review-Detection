@@ -83,10 +83,10 @@
                 </div>
             </div>
 
-            <!-- Fake Detected -->
+            <!-- Suspicious Detected -->
             <div class="col-6 col-md-4 col-lg-2">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Fake Reviews</div>
+                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Suspicious Reviews</div>
                     <h3 class="fw-bold mb-0 text-color" id="statFake">{{ fake_count }}</h3>
                 </div>
             </div>
@@ -124,6 +124,11 @@
             </div>
         </div>
 
+        <div class="alert alert-light border border-dark mb-4 py-2 px-3 small">
+            <i class="bi bi-info-circle me-1"></i>
+            The current model was trained mostly on synthetic data. These metrics do not reflect performance on real marketplace reviews.
+        </div>
+
         <!-- 2. Charts and Evaluation -->
         <div class="row g-4 mb-4">
             <!-- Model Performance Chart -->
@@ -146,14 +151,14 @@
                 <div class="card h-100">
                     <div class="card-body p-4 d-flex flex-column">
                         <h5 class="fw-semibold mb-1 fs-6 text-color">Confusion Matrix</h5>
-                        <p class="small text-secondary mb-3">Test split evaluation for active Logistic Regression model.</p>
+                        <p class="small text-secondary mb-3">Test split evaluation for active {{ model_name }} model.</p>
                         
                         <div class="confusion-matrix-container flex-grow-1 d-flex flex-column justify-content-center">
                             <!-- Matrix Header -->
                             <div class="row g-1 text-center fw-medium mb-1 small text-secondary">
                                 <div class="col-4 text-start">Actual \ Pred</div>
                                 <div class="col-4">Genuine (0)</div>
-                                <div class="col-4">Fake (1)</div>
+                                <div class="col-4">Suspicious (1)</div>
                             </div>
                             
                             <!-- Row 1: Actual Genuine -->
@@ -173,9 +178,9 @@
                                 </div>
                             </div>
 
-                            <!-- Row 2: Actual Fake -->
+                            <!-- Row 2: Actual Suspicious -->
                             <div class="row g-1 text-center align-items-center">
-                                <div class="col-4 text-start fw-medium small text-color">Fake (1)</div>
+                                <div class="col-4 text-start fw-medium small text-color">Suspicious (1)</div>
                                 <div class="col-4">
                                     <div class="matrix-cell border py-2 rounded-1 text-color">
                                         <div class="fw-bold fs-6" id="cellFN">0</div>

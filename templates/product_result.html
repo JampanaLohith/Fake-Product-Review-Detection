@@ -91,29 +91,93 @@
                 <div class="row align-items-center g-4">
                     <div class="col-md-8">
                         <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
-                            <span class="badge"><i class="bi bi-link-45deg me-1"></i> Live URL Analysis</span>
+                            <span class="badge"><i class="bi bi-link-45deg me-1"></i> {{ 'User-Provided Batch Analysis' if is_user_provided else 'Live URL Analysis' }}</span>
                             <span class="badge"><i class="bi bi-shop me-1"></i> Platform: {{ analysis.platform_name or 'E-Commerce' }}</span>
-                            <span class="badge border border-dark text-black bg-white"><i class="bi bi-check2-circle me-1"></i> Extraction: {{ analysis.extraction_status or 'Live Scraped (Verified)' }}</span>
+                            <span class="badge border border-dark text-black bg-white"><i class="bi bi-check2-circle me-1"></i> Source: {{ analysis.extraction_status or 'Live Scraped (Verified)' }}</span>
                             <span class="badge bg-black text-white"><i class="bi bi-collection me-1"></i> Actual Reviews Collected: {{ analysis.total_reviews }}</span>
                         </div>
                         <h2 class="fw-bold mb-2 fs-3 text-color">{{ analysis.product_name }}</h2>
+                        {% if analysis.product_url and analysis.product_url.startswith('http') %}
                         <a href="{{ analysis.product_url }}" target="_blank" class="text-decoration-none text-secondary d-inline-flex align-items-center gap-1 overflow-hidden text-truncate w-100 small" style="max-width: 600px;">
                             <i class="bi bi-globe flex-shrink-0 me-1"></i>
                             <span class="text-truncate">{{ analysis.product_url }}</span>
                             <i class="bi bi-box-arrow-up-right small ms-1 flex-shrink-0"></i>
                         </a>
+                        {% elif analysis.product_url %}
+                        <span class="text-secondary small d-block">{{ analysis.product_url }}</span>
+                        {% endif %}
                     </div>
                     <div class="col-md-4 text-md-end">
-                        {% if analysis.trust_score >= 80.0 %}
-                            <span class="badge border border-dark text-black bg-white px-3 py-2 fw-semibold"><i class="bi bi-shield-check me-1"></i> HIGHLY TRUSTED</span>
-                        {% elif analysis.trust_score >= 50.0 %}
-                            <span class="badge border border-dark text-black bg-light px-3 py-2 fw-semibold"><i class="bi bi-shield-exclamation me-1"></i> MODERATELY TRUSTED</span>
+                        {% if reliable_verdict %}
+                            {% if analysis.trust_score >= 80.0 %}
+                                <span class="badge border border-dark text-black bg-white px-3 py-2 fw-semibold"><i class="bi bi-shield-check me-1"></i> HIGHLY TRUSTED</span>
+                            {% elif analysis.trust_score >= 50.0 %}
+                                <span class="badge border border-dark text-black bg-light px-3 py-2 fw-semibold"><i class="bi bi-shield-exclamation me-1"></i> MODERATELY TRUSTED</span>
+                            {% else %}
+                                <span class="badge bg-black text-white px-3 py-2 fw-semibold"><i class="bi bi-shield-x me-1"></i> LOW TRUST / SPAM ALERT</span>
+                            {% endif %}
                         {% else %}
-                            <span class="badge bg-black text-white px-3 py-2 fw-semibold"><i class="bi bi-shield-x me-1"></i> LOW TRUST / SPAM ALERT</span>
+                            <span class="badge border border-dark text-secondary bg-light px-3 py-2 fw-semibold"><i class="bi bi-info-circle me-1"></i> INSUFFICIENT DATA FOR VERDICT</span>
                         {% endif %}
                     </div>
                 </div>
+
+                {% if is_user_provided %}
+                    <div class="alert alert-light border border-dark mt-3 mb-0 py-2 px-3 small">
+                        <i class="bi bi-person-lines-fill me-1"></i>
+                        <strong>User-Provided Data:</strong> These reviews were provided by the user via {{ analysis.extraction_status }} and were not fetched directly from the platform.
+                    </div>
+                {% endif %}
+
+                {% if validation_meta %}
+                    <div class="mt-3 pt-3 border-top d-flex flex-column gap-1 small text-secondary">
+                        <div>
+                            <i class="bi bi-funnel me-1"></i>
+                            <strong>Validation Summary:</strong>
+                            {{ validation_meta.uploaded_count }} reviews uploaded, {{ validation_meta.analyzed_count }} analyzed, {{ validation_meta.removed_count }} removed
+                            {% if validation_meta.removed_reasons %}
+                                ({{ validation_meta.removed_reasons.empty or 0 }} empty, {{ validation_meta.removed_reasons.too_short_under_3_words or 0 }} under 3 words, {{ validation_meta.removed_reasons.duplicate or 0 }} duplicates)
+                            {% endif %}.
+                        </div>
+                        {% if validation_meta.truncated %}
+                            <div class="text-dark fw-medium">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Input exceeded 500 reviews ({{ validation_meta.truncated_from }} total); only the first 500 were analyzed.
+                            </div>
+                        {% endif %}
+                        {% if duplicate_count and duplicate_count > 0 %}
+                            <div class="text-dark fw-medium">
+                                <i class="bi bi-files me-1"></i>
+                                {{ duplicate_count }} duplicate reviews found (possible copy-paste).
+                            </div>
+                        {% endif %}
+                        {% if missing_signals %}
+                            <div>
+                                <i class="bi bi-slash-circle me-1"></i>
+                                <strong>Unavailable Signals:</strong> {{ missing_signals | join(', ') }} were not available in the submitted data (stored as null).
+                            </div>
+                        {% endif %}
+                        <div>
+                            <i class="bi bi-translate me-1"></i>
+                            <strong>Language Breakdown:</strong>
+                            English: {{ language_breakdown.en or 0 }},
+                            Hindi: {{ language_breakdown.hi or 0 }},
+                            Hinglish: {{ language_breakdown.hinglish or 0 }}
+                            {% if (language_breakdown.hi or 0) + (language_breakdown.hinglish or 0) > 0 %}
+                                <span class="text-muted">(Hindi/Hinglish marked Low Confidence and excluded from Trust Score)</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
             </div>
+
+            {% if not reliable_verdict %}
+                <div class="alert alert-light border border-dark mb-4 py-3 px-4 small">
+                    <i class="bi bi-exclamation-circle me-1"></i>
+                    <strong>Not enough data for a reliable product-level result.</strong>
+                    At least 10 judgeable English reviews are required for an overall verdict (currently {{ judgeable_count }}). Individual review predictions are shown below.
+                </div>
+            {% endif %}
 
             <!-- Stats & Chart Row -->
             <div class="row g-4 mb-4">
@@ -122,12 +186,21 @@
                     <div class="card h-100">
                         <div class="card-body p-4 text-center d-flex flex-column justify-content-center align-items-center">
                             <div class="text-uppercase small fw-semibold text-secondary tracking-wide mb-2">Authenticity Score</div>
-                            <h1 class="fw-bold display-4 mb-1 text-color">
-                                {{ analysis.trust_score }}%
-                            </h1>
-                            <p class="text-secondary small px-2 mb-0">
-                                Overall authenticity score based on ML classification of actual fetched reviews.
-                            </p>
+                            {% if reliable_verdict %}
+                                <h1 class="fw-bold display-4 mb-1 text-color">
+                                    {{ analysis.trust_score }}%
+                                </h1>
+                                <p class="text-secondary small px-2 mb-0">
+                                    Calculated only from the {{ judgeable_count }} English review(s) the model could judge.
+                                </p>
+                            {% else %}
+                                <h2 class="fw-bold fs-4 mb-2 text-secondary">
+                                    Withheld (&lt; 10 judgeable reviews)
+                                </h2>
+                                <p class="text-secondary small px-2 mb-0">
+                                    Trust score is calculated only from English reviews the model can judge (at least 10 required).
+                                </p>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -154,7 +227,7 @@
                             </div>
                             
                             <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2 small">
-                                <span class="fw-medium text-color"><i class="bi bi-x me-1 text-danger"></i> Potentially Fake</span>
+                                <span class="fw-medium text-color"><i class="bi bi-x me-1 text-danger"></i> Potentially Suspicious</span>
                                 <span class="badge border border-dark text-black">{{ analysis.fake_count }}</span>
                             </div>
 
@@ -164,7 +237,7 @@
                             </div>
 
                             <div class="d-flex justify-content-between align-items-center small pt-1">
-                                <span class="fw-medium text-secondary">Fake Percentage</span>
+                                <span class="fw-medium text-secondary">Suspicious Percentage</span>
                                 <span class="fw-semibold text-color">{{ fake_pct }}%</span>
                             </div>
                         </div>
@@ -200,7 +273,7 @@
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link px-3 py-1.5 fw-medium small" id="fake-reviews-tab" data-bs-toggle="tab" data-bs-target="#fake-reviews-pane" type="button" role="tab" aria-controls="fake-reviews-pane" aria-selected="false">
-                                <span class="text-danger me-1">●</span> Flagged as Fake 
+                                <span class="text-danger me-1">●</span> Flagged as Suspicious 
                                 <span class="badge bg-light text-dark ms-1">{{ fake_reviews|length }}</span>
                             </button>
                         </li>
@@ -237,9 +310,11 @@
                                             </div>
                                             <div class="d-flex align-items-center gap-2">
                                                 {% if r.prediction_label == 'Fake' %}
-                                                    <span class="badge bg-black text-white px-2.5 py-1" style="background-color: #dc2626 !important; border: none;">FLAGGED AS FAKE</span>
+                                                    <span class="badge bg-black text-white px-2.5 py-1" style="background-color: #dc2626 !important; border: none;">FLAGGED AS SUSPICIOUS</span>
                                                 {% elif r.prediction_label == 'Genuine' %}
                                                     <span class="badge border border-dark text-black px-2.5 py-1" style="border-color: #16a34a !important; color: #16a34a !important;">VERIFIED GENUINE</span>
+                                                {% elif r.prediction_label == 'Low Confidence' %}
+                                                    <span class="badge bg-light text-secondary border px-2.5 py-1">LOW CONFIDENCE (NON-ENGLISH)</span>
                                                 {% else %}
                                                     <span class="badge bg-light text-secondary border px-2.5 py-1">INCONCLUSIVE (40%-60%)</span>
                                                 {% endif %}
@@ -271,7 +346,7 @@
                                                 {% endif %}
                                             </div>
                                             <div class="d-flex align-items-center gap-2">
-                                                <span class="badge bg-black text-white px-2.5 py-1">FLAGGED AS FAKE</span>
+                                                <span class="badge bg-black text-white px-2.5 py-1">FLAGGED AS SUSPICIOUS</span>
                                                 <span class="badge small text-secondary">{{ r.confidence }}% conf</span>
                                             </div>
                                         </div>
@@ -280,7 +355,7 @@
                                 {% else %}
                                     <div class="text-center text-secondary py-5">
                                         <i class="bi bi-shield-check fs-3 text-secondary mb-2 d-block"></i>
-                                        No fake reviews detected. All analyzed reviews are classified as Genuine.
+                                        No suspicious reviews detected. All analyzed reviews are classified as Genuine.
                                     </div>
                                 {% endfor %}
                             </div>
