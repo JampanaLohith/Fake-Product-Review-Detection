@@ -3,6 +3,7 @@ Shared Batch Review Analysis Pipeline, CSV Parser & Bulk-Paste Parser (Phase 3).
 Used uniformly by URL extraction, CSV upload, bulk paste, and future browser extension.
 """
 
+from datetime import datetime, timezone
 import csv
 import hashlib
 import io
@@ -10,7 +11,12 @@ import json
 import re
 import scipy.sparse
 
-from veritrust.schemas import detect_language, normalize_review
+from veritrust.schemas import (
+    compute_product_key,
+    compute_review_uid,
+    detect_language,
+    normalize_review,
+)
 
 MAX_CSV_BYTES = 2 * 1024 * 1024       # 2 MB
 MAX_PASTE_BYTES = 500 * 1024          # 500 KB
@@ -351,8 +357,8 @@ def analyze_reviews(
             "reliable_verdict": False,
             "insufficient_data_notice": None,
             "missing_signals": [],
-            "language_breakdown": {"en": 0, "hi": 0, "hinglish": 0},
-            "counts": {"genuine": 0, "suspicious": 0, "uncertain": 0, "low_confidence": 0},
+            "language_breakdown": {"en": 0, "hi": 0, "hinglish": 0, "non_en": 0},
+            "counts": {"genuine": 0, "suspicious": 0, "uncertain": 0, "not_analyzed_non_english": 0},
             "trust_score": None,
             "error": (
                 f"No valid reviews remained after validation "
@@ -369,8 +375,8 @@ def analyze_reviews(
     fake_count = 0
     genuine_count = 0
     uncertain_count = 0
-    low_confidence_count = 0
-    lang_counts = {"en": 0, "hi": 0, "hinglish": 0}
+    non_english_count = 0
+    lang_counts = {"en": 0, "hi": 0, "hinglish": 0, "non_en": 0}
     predictions_batch = []
 
     for r_item in valid_records:
@@ -378,31 +384,36 @@ def analyze_reviews(
         r_lang = r_item.get("language") or detect_language(r_text)
         if r_lang in lang_counts:
             lang_counts[r_lang] += 1
+        elif r_lang != "en":
+            lang_counts["non_en"] += 1
         else:
             lang_counts["en"] += 1
 
-        cleaned_text = preprocess_text(r_text)
-        dense_features = extract_dense_features(r_text)
-        dense_scaled = scaler.transform(dense_features.reshape(1, -1))
-        tfidf_feat = vectorizer.transform([cleaned_text])
-        X_combined = scipy.sparse.hstack([tfidf_feat, dense_scaled])
-
-        prob = rf_model.predict_proba(X_combined)[0]
-        prob_fake = float(prob[1])
-
-        prediction_label, confidence_pct, _ = classify_probability(
-            prob_fake, lower_thresh=0.40, upper_thresh=0.60, language=r_lang
-        )
-
-        if prediction_label == "Fake":
-            fake_count += 1
-        elif prediction_label == "Genuine":
-            genuine_count += 1
-        elif prediction_label == "Low Confidence":
-            low_confidence_count += 1
-            uncertain_count += 1
+        if r_lang != "en":
+            # English-only analysis: never score non-English reviews
+            non_english_count += 1
+            prediction_label = "Not analyzed (non-English)"
+            confidence_pct = 0.0
         else:
-            uncertain_count += 1
+            cleaned_text = preprocess_text(r_text)
+            dense_features = extract_dense_features(r_text)
+            dense_scaled = scaler.transform(dense_features.reshape(1, -1))
+            tfidf_feat = vectorizer.transform([cleaned_text])
+            X_combined = scipy.sparse.hstack([tfidf_feat, dense_scaled])
+
+            prob = rf_model.predict_proba(X_combined)[0]
+            prob_fake = float(prob[1])
+
+            prediction_label, confidence_pct, _ = classify_probability(
+                prob_fake, lower_thresh=0.40, upper_thresh=0.60, language="en"
+            )
+
+            if prediction_label == "Fake":
+                fake_count += 1
+            elif prediction_label == "Genuine":
+                genuine_count += 1
+            else:
+                uncertain_count += 1
 
         predictions_batch.append({
             "review_text": r_text,
@@ -410,8 +421,11 @@ def analyze_reviews(
             "confidence": confidence_pct,
             "rating": r_item.get("rating"),
             "author": r_item.get("author"),
-            "date": r_item.get("date"),
+            "date": r_item.get("date_raw") or r_item.get("date"),
+            "date_raw": r_item.get("date_raw") or r_item.get("date"),
+            "date_parsed": r_item.get("date_parsed"),
             "verified": 1 if r_item.get("verified") is True else (0 if r_item.get("verified") is False else None),
+            "helpful_votes": r_item.get("helpful_votes"),
             "source": r_item.get("source") or source,
             "language": r_lang,
         })
@@ -429,10 +443,11 @@ def analyze_reviews(
         )
 
     # Identify missing optional signals across all analyzed reviews
+    # Relative or month-only dates (date_parsed is None) count as date signal unavailable
     missing_signals = []
     if all(p["rating"] is None for p in predictions_batch):
         missing_signals.append("rating")
-    if all(p["date"] is None for p in predictions_batch):
+    if all(p["date_parsed"] is None for p in predictions_batch):
         missing_signals.append("date")
     if all(p["verified"] is None for p in predictions_batch):
         missing_signals.append("verified")
@@ -440,7 +455,20 @@ def analyze_reviews(
     product_name = (product_meta.get("product_name") or "Product Review Batch").strip()
     product_url = (product_meta.get("product_url") or "").strip()
     platform_name = (product_meta.get("platform_name") or "User Provided").strip()
+    category = (product_meta.get("category") or "").strip() or None
     extraction_status = product_meta.get("extraction_status") or source
+    product_image = product_meta.get("product_image")
+    total_reviews_on_site = product_meta.get("total_reviews_on_site")
+    partial_note = product_meta.get("partial_note")
+    is_fixture = 1 if product_meta.get("is_fixture") else 0
+
+    product_key = product_meta.get("product_key") or compute_product_key(
+        product_url=product_url,
+        product_id=product_meta.get("product_id"),
+        platform_name=platform_name,
+        product_name=product_name,
+    )
+    collected_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     validation_meta = {
         "uploaded_count": uploaded_count,
@@ -454,7 +482,11 @@ def analyze_reviews(
         "judgeable_count": judgeable_count,
         "language_breakdown": lang_counts,
         "missing_signals": missing_signals,
-        "low_confidence_count": low_confidence_count,
+        "low_confidence_count": 0,
+        "non_english_count": non_english_count,
+        "total_reviews_on_site": total_reviews_on_site,
+        "partial_note": partial_note,
+        "product_key": product_key,
     }
 
     # 5. Persist in SQLite
@@ -466,9 +498,10 @@ def analyze_reviews(
             INSERT INTO product_analyses (
                 product_name, product_url, platform_name, total_reviews,
                 fake_count, genuine_count, uncertain_count, trust_score,
-                extraction_status, duplicate_count, validation_meta
+                extraction_status, duplicate_count, validation_meta,
+                product_image, total_reviews_on_site, product_key, category, is_fixture
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 product_name,
@@ -482,18 +515,26 @@ def analyze_reviews(
                 extraction_status,
                 duplicate_count,
                 json.dumps(validation_meta),
+                product_image,
+                total_reviews_on_site,
+                product_key,
+                category,
+                is_fixture,
             ),
         )
         analysis_id = cursor.lastrowid
 
         for pred in predictions_batch:
+            r_uid = compute_review_uid(product_key, pred["review_text"])
             cursor.execute(
                 """
                 INSERT INTO product_reviews (
                     analysis_id, review_text, prediction_label, confidence,
-                    rating, author, date, verified, source, language
+                    rating, author, date, date_raw, date_parsed, verified,
+                    helpful_votes, source, language, product_key, review_uid,
+                    collected_at, is_fixture
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     analysis_id,
@@ -503,9 +544,16 @@ def analyze_reviews(
                     pred["rating"],
                     pred["author"],
                     pred["date"],
+                    pred["date_raw"],
+                    pred["date_parsed"],
                     pred["verified"],
+                    pred["helpful_votes"],
                     pred["source"],
                     pred["language"],
+                    product_key,
+                    r_uid,
+                    collected_at,
+                    is_fixture,
                 ),
             )
         conn.commit()
@@ -530,7 +578,7 @@ def analyze_reviews(
             "genuine": genuine_count,
             "suspicious": fake_count,
             "uncertain": uncertain_count,
-            "low_confidence": low_confidence_count,
+            "not_analyzed_non_english": non_english_count,
         },
         "trust_score": trust_score if reliable_verdict else None,
         "error": None,

@@ -9,8 +9,13 @@ __pycache__/
 *.pyd
 .pytest_cache/
 
-# Databases
+# Databases & Environment
 database.db
+database.db.bak*
+.env
+
+# Raw & Versioned Datasets (never commit raw reviews)
+data/
 
 # OS Files
 .DS_Store

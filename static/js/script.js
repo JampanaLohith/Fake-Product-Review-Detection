@@ -426,10 +426,167 @@ document.addEventListener("DOMContentLoaded", function () {
             const pdfHeader = pdfReportContent.querySelector(".pdf-header");
             if (pdfHeader) pdfHeader.classList.remove("d-none");
 
+            // Temporarily expand details and unhide paginated cards for complete PDF export
+            const allDetails = Array.from(pdfReportContent.querySelectorAll("details"));
+            const prevOpen = allDetails.map((d) => d.open);
+            allDetails.forEach((d) => { d.open = true; });
+            const hiddenCards = Array.from(pdfReportContent.querySelectorAll(".vt-review-card.d-none"));
+            hiddenCards.forEach((c) => c.classList.remove("d-none"));
+
             html2pdf().set(opt).from(pdfReportContent).save().then(() => {
                 htmlElement.setAttribute("data-theme", activeTheme);
                 if (pdfHeader) pdfHeader.classList.add("d-none");
+                allDetails.forEach((d, idx) => { d.open = prevOpen[idx]; });
+                hiddenCards.forEach((c) => c.classList.add("d-none"));
             });
         });
+    }
+
+    // ----------------------------------------------------
+    // Phase 9A: Honest URL Submit Loading Indicator & Button Disable
+    // ----------------------------------------------------
+    const urlForm = document.getElementById("productUrlForm");
+    const btnSubmitUrl = document.getElementById("btnSubmitUrl");
+    const urlLoadingSteps = document.getElementById("urlLoadingSteps");
+    const urlStepText = document.getElementById("urlStepText");
+    if (urlForm && btnSubmitUrl) {
+        urlForm.addEventListener("submit", () => {
+            btnSubmitUrl.disabled = true;
+            btnSubmitUrl.textContent = "Analyzing...";
+            if (urlLoadingSteps) urlLoadingSteps.classList.remove("d-none");
+            if (urlStepText) {
+                urlStepText.textContent = "Analyzing, this can take up to about 30 seconds";
+            }
+        });
+    }
+
+    // Sync aria-expanded on accessible <details> toggles & expand on print
+    const docDetails = Array.from(document.querySelectorAll("details.vt-details"));
+    docDetails.forEach((d) => {
+        const sum = d.querySelector("summary");
+        if (!sum) return;
+        sum.setAttribute("aria-expanded", d.open ? "true" : "false");
+        d.addEventListener("toggle", () => {
+            sum.setAttribute("aria-expanded", d.open ? "true" : "false");
+        });
+    });
+
+    let printPrevOpen = [];
+    window.addEventListener("beforeprint", () => {
+        printPrevOpen = docDetails.map((d) => d.open);
+        docDetails.forEach((d) => { d.open = true; });
+    });
+    window.addEventListener("afterprint", () => {
+        docDetails.forEach((d, idx) => { d.open = Boolean(printPrevOpen[idx]); });
+    });
+
+    // ----------------------------------------------------
+    // Phase 9A: Product Result Review Filter / Sort / Pagination
+    // Presentation only — uses textContent & DOM APIs exclusively
+    // ----------------------------------------------------
+    const reviewContainer = document.getElementById("reviewCardsContainer");
+    if (reviewContainer) {
+        const filterToolbar = document.getElementById("reviewFilterToolbar");
+        const paginationBar = document.getElementById("reviewPagination");
+        if (filterToolbar) filterToolbar.classList.remove("d-none");
+        if (paginationBar) paginationBar.classList.remove("d-none");
+        const cards = Array.from(reviewContainer.querySelectorAll(".vt-review-card"));
+        const searchInput = document.getElementById("reviewSearchInput");
+        const labelFilter = document.getElementById("reviewLabelFilter");
+        const sortSelect = document.getElementById("reviewSortSelect");
+        const countEl = document.getElementById("reviewResultCount");
+        const emptyEl = document.getElementById("reviewEmptyFilter");
+        const prevBtn = document.getElementById("btnPrevPage");
+        const nextBtn = document.getElementById("btnNextPage");
+        const pageIndicator = document.getElementById("pageIndicator");
+        const PAGE_SIZE = 10;
+        let currentPage = 1;
+
+        // Progressive truncation for long review text (> 280 chars) using textContent
+        cards.forEach((card) => {
+            const p = card.querySelector(".vt-review-text");
+            if (!p) return;
+            const fullText = p.getAttribute("data-full-text") || p.textContent || "";
+            if (fullText.length > 280) {
+                const truncated = fullText.slice(0, 280).trimEnd() + "...";
+                p.textContent = truncated;
+                const toggleBtn = document.createElement("button");
+                toggleBtn.type = "button";
+                toggleBtn.className = "btn btn-link btn-sm p-0 align-self-start no-print";
+                toggleBtn.textContent = "Show more";
+                toggleBtn.setAttribute("aria-expanded", "false");
+                let expanded = false;
+                toggleBtn.addEventListener("click", () => {
+                    expanded = !expanded;
+                    p.textContent = expanded ? fullText : truncated;
+                    toggleBtn.textContent = expanded ? "Show less" : "Show more";
+                    toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+                });
+                p.insertAdjacentElement("afterend", toggleBtn);
+            }
+        });
+
+        function applyReviewView() {
+            const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+            const lbl = labelFilter ? labelFilter.value : "all";
+            const sortMode = sortSelect ? sortSelect.value : "default";
+
+            const filtered = cards.filter((card) => {
+                const text = (card.querySelector(".vt-review-text")?.getAttribute("data-full-text") || "").toLowerCase();
+                if (q && !text.includes(q)) return false;
+                if (lbl !== "all" && card.getAttribute("data-label") !== lbl) return false;
+                return true;
+            });
+
+            filtered.sort((a, b) => {
+                if (sortMode === "conf_desc") return parseFloat(b.dataset.confidence) - parseFloat(a.dataset.confidence);
+                if (sortMode === "conf_asc") return parseFloat(a.dataset.confidence) - parseFloat(b.dataset.confidence);
+                if (sortMode === "rating_desc") return parseFloat(b.dataset.rating) - parseFloat(a.dataset.rating);
+                if (sortMode === "rating_asc") return parseFloat(a.dataset.rating) - parseFloat(b.dataset.rating);
+                return parseInt(a.dataset.index, 10) - parseInt(b.dataset.index, 10);
+            });
+
+            const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+            if (currentPage > totalPages) currentPage = totalPages;
+            const start = (currentPage - 1) * PAGE_SIZE;
+            const pageSlice = new Set(filtered.slice(start, start + PAGE_SIZE));
+
+            filtered.forEach((c) => reviewContainer.appendChild(c));
+            cards.forEach((c) => {
+                c.classList.toggle("d-none", !pageSlice.has(c));
+            });
+
+            if (countEl) countEl.textContent = `Showing ${filtered.length} review(s)`;
+            if (emptyEl) emptyEl.classList.toggle("d-none", filtered.length > 0 || cards.length === 0);
+            if (pageIndicator) pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+            if (prevBtn) prevBtn.disabled = currentPage <= 1;
+            if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+        }
+
+        [searchInput, labelFilter, sortSelect].forEach((el) => {
+            if (!el) return;
+            const evt = el === searchInput ? "input" : "change";
+            el.addEventListener(evt, () => {
+                currentPage = 1;
+                applyReviewView();
+            });
+        });
+
+        if (prevBtn) {
+            prevBtn.addEventListener("click", () => {
+                if (currentPage > 1) {
+                    currentPage -= 1;
+                    applyReviewView();
+                }
+            });
+        }
+        if (nextBtn) {
+            nextBtn.addEventListener("click", () => {
+                currentPage += 1;
+                applyReviewView();
+            });
+        }
+
+        applyReviewView();
     }
 });

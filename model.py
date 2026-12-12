@@ -184,19 +184,19 @@ def extract_dense_features(text):
 
 def classify_probability(prob_fake, lower_thresh=0.40, upper_thresh=0.60, language=None):
     """
-    Classifies a prediction into Genuine, Fake, Uncertain, or Low Confidence based on probability margins
-    and detected language.
-    - language in ('hi', 'hinglish'): Low Confidence (model trained strictly on English corpus)
+    Classifies a prediction into Genuine, Fake, Uncertain, or Not analyzed (non-English)
+    based on probability margins and detected language.
+    - Non-English (language is not None and language != 'en'): 'Not analyzed (non-English)'
     - prob_fake <= lower_thresh (default 0.40): Genuine
     - prob_fake >= upper_thresh (default 0.60): Fake
     - lower_thresh < prob_fake < upper_thresh (40% to 60%): Uncertain / Inconclusive Evidence
-    
+
     Returns:
-        tuple: (label: str, confidence_pct: float, is_uncertain: bool)
+        tuple: (label: str, score_pct: float, is_uncertain: bool)
     """
     prob_genuine = 1.0 - prob_fake
-    if language in ("hi", "hinglish"):
-        return "Low Confidence", round(max(prob_fake, prob_genuine) * 100, 2), True
+    if language is not None and language != "en":
+        return "Not analyzed (non-English)", 0.0, True
     if prob_fake >= upper_thresh:
         return "Fake", round(prob_fake * 100, 2), False
     elif prob_fake <= lower_thresh:
@@ -641,76 +641,41 @@ def fetch_product_reviews(url, product_name, return_category=False):
 # PLATFORM-SPECIFIC SCRAPERS
 # -----------------------------------------------------------------------------
 
+_LAST_EXTRACTION_META = {}
+
+
+def get_last_extraction_meta():
+    """Returns metadata from the most recent platform extraction (image, total count, partial notes)."""
+    return dict(_LAST_EXTRACTION_META)
+
+
 def _get_session():
-    """Returns a requests.Session with browser-like headers to reduce bot detection."""
+    """Returns a requests.Session with a realistic, identifiable User-Agent (no anti-bot evasion)."""
     import requests
     session = requests.Session()
     session.headers.update({
         "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
+            "VeriTrustAI-AcademicResearch/1.0 "
+            "(+https://github.com/JampanaLohith/Fake-Product-Review-Detection)"
         ),
         "Accept-Language": "en-IN,en;q=0.9",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Referer": "https://www.google.com/",
-        "DNT": "1",
     })
     return session
 
 
-def _scrape_flipkart_reviews(url):
-    """Attempts to scrape customer reviews from a Flipkart product page."""
+def _scrape_flipkart_reviews(url, max_pages=3, page_delay=1.2):
+    """Scrapes customer reviews from Flipkart /product-reviews/ via __INITIAL_STATE__ or static DOM."""
+    global _LAST_EXTRACTION_META
     try:
-        from bs4 import BeautifulSoup
-        resp, err = safe_fetch_url(url, timeout=12)
-        if not resp:
-            return [], err or "Unable to connect to Flipkart server."
-        if resp.status_code == 403 or resp.status_code == 503:
-            return [], f"Access blocked by Flipkart anti-bot protections (HTTP {resp.status_code})."
-        if resp.status_code != 200:
-            return [], f"Flipkart returned HTTP error status {resp.status_code}."
-
-        soup = BeautifulSoup(resp.text, "html.parser")
-        review_blocks = soup.select("div.col.EPCmJX, div._27M-vq, div.t-ZTKy")
-
-        reviews = []
-        for block in review_blocks[:30]:
-            text_tag = block.find("p") or block.find("div", {"class": lambda c: c and "t-ZTKy" in (c or "")})
-            if not text_tag or not text_tag.get_text(strip=True):
-                continue
-            review_text = text_tag.get_text(separator=" ", strip=True)
-            if len(review_text) < 15:
-                continue
-            rating_tag = block.find("div", {"class": lambda c: c and "XQDdHH" in (c or "")})
-            rating = None
-            if rating_tag:
-                try:
-                    rating = float(rating_tag.get_text(strip=True))
-                except Exception:
-                    pass
-            # Check for certified buyer indicator without fabricating verification
-            ver_tag = block.find(string=re.compile(r"certified buyer|verified purchase", re.IGNORECASE))
-            verified = True if ver_tag else None
-
-            item_match = re.search(r'/p/(itm[a-zA-Z0-9]+)', url)
-            product_id = item_match.group(1) if item_match else None
-
-            reviews.append({
-                "review_text": review_text,
-                "rating": rating,
-                "author": "Flipkart Customer",
-                "date": None,
-                "verified": verified,
-                "source": "Live Scraped - Flipkart",
-                "product_id": product_id,
-                "product_url": url
-            })
-
-        if not reviews:
-            return [], "Page loaded successfully, but zero review elements were found in Flipkart HTML. Reviews may require dynamic JavaScript rendering."
-        return reviews, None
+        from veritrust.adapters.flipkart import scrape_flipkart_reviews
+        reviews, err, meta = scrape_flipkart_reviews(
+            url, fetch_fn=safe_fetch_url, max_pages=max_pages, page_delay=page_delay
+        )
+        _LAST_EXTRACTION_META = meta or {}
+        return reviews, err
     except Exception as e:
+        logger.error("Flipkart extraction error for %s: %s", url, e, exc_info=True)
         return [], f"Extraction parsing error: {e}"
 
 

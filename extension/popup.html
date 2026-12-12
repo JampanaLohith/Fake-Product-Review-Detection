@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriTrust AI</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand">VeriTrust AI</div>
+        <div class="brand-sub">English reviews only</div>
+      </div>
+    </div>
+    <button type="button" id="openOptionsLink" class="icon-btn" title="Extension settings" aria-label="Open settings">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </header>
+
+  <main class="container">
+    <div class="site-row">
+      <div id="platformBadge" class="badge">
+        <span class="status-dot" id="platformDot" aria-hidden="true"></span>
+        <span id="platformText">Detecting site...</span>
+      </div>
+      <span id="platformStatePill" class="badge-subtle hidden"></span>
+    </div>
+
+    <!-- First-run Privacy Consent Screen -->
+    <section id="consentBox" class="card hidden" aria-label="Privacy consent notice">
+      <div class="card-heading">What is sent to the backend</div>
+      <p class="small">
+        Only after you click <em>Analyze reviews on this page</em>, this extension sends:
+      </p>
+      <ul class="consent-list">
+        <li>Visible review text</li>
+        <li>Ratings and dates (when shown)</li>
+        <li>A SHA-256 hashed author ID (never raw names)</li>
+        <li>Product name and page URL</li>
+      </ul>
+      <p class="small">Nothing else is sent — no cookies, no logins, no browsing history. Only English reviews are analyzed.</p>
+      <button type="button" id="acceptConsentBtn" class="btn btn-primary">I Understand &amp; Continue</button>
+    </section>
+
+    <!-- Unsupported Site State -->
+    <section id="unsupportedBox" class="card empty-state hidden">
+      <div class="empty-title">This site is not supported yet.</div>
+      <p class="small">
+        <strong>Flipkart</strong> is supported. Amazon, Myntra, Meesho, Ajio, Croma, and Reliance Digital are <em>in development</em> (selectors not yet verified live).
+      </p>
+      <p class="muted">Next step: open a Flipkart review page, or use CSV upload / paste reviews on the web app.</p>
+    </section>
+
+    <!-- In-development note shown on non-Flipkart e-commerce tabs -->
+    <div id="devNotice" class="card hidden">
+      <div class="empty-title">Extractor in development</div>
+      <p class="small">
+        Selectors for this store have not been verified live yet. You can still try reading visible reviews, or use CSV upload / paste reviews on the web app.
+      </p>
+    </div>
+
+    <!-- Idle Action -->
+    <div id="controlsBox" class="hidden">
+      <button type="button" id="analyzeBtn" class="btn btn-primary">
+        <span>Analyze reviews on this page</span>
+      </button>
+      <p class="muted">Only English reviews are scored. Non-English reviews are marked "Not analyzed (non-English)".</p>
+    </div>
+
+    <!-- Progress Steps -->
+    <section id="progressSteps" class="steps hidden" aria-label="Analysis progress">
+      <div class="step" id="stepRead">
+        <span class="step-dot">1</span>
+        <span>Read</span>
+      </div>
+      <div class="step-line" aria-hidden="true"></div>
+      <div class="step" id="stepSend">
+        <span class="step-dot">2</span>
+        <span>Send</span>
+      </div>
+      <div class="step-line" aria-hidden="true"></div>
+      <div class="step" id="stepAnalyze">
+        <span class="step-dot">3</span>
+        <span>Analyze</span>
+      </div>
+    </section>
+
+    <!-- Status / Empty / Error Box -->
+    <div id="statusBox" class="status hidden" role="status" aria-live="polite"></div>
+
+    <!-- Done Summary Card -->
+    <section id="summaryBox" class="card summary-card hidden" aria-label="Analysis summary">
+      <div class="summary-header">
+        <div>
+          <div class="summary-label" id="summaryTitle">Analysis Complete</div>
+          <div class="score-value" id="scoreValue">&mdash;</div>
+        </div>
+        <div class="score-pill" id="scorePill">Summary</div>
+      </div>
+
+      <div class="dist-bar" id="distBar" role="img" aria-label="English review estimate breakdown">
+        <div class="dist-seg seg-genuine" id="segGenuine"></div>
+        <div class="dist-seg seg-suspicious" id="segSuspicious"></div>
+        <div class="dist-seg seg-uncertain" id="segUncertain"></div>
+      </div>
+
+      <div class="metrics-grid" id="metricsGrid"></div>
+      <p class="muted" id="summaryNote"></p>
+      <button type="button" id="openReportBtn" class="btn btn-outline hidden">
+        <span>Open full report</span>
+      </button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Authors hashed locally (SHA-256)</span>
+    <span>v1.0</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blind Review Labeling - VeriTrust AI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar border-bottom py-3">
+        <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-bold text-color">VeriTrust AI &mdash; Blind Labeling</span>
+            {% if labeler_id %}
+                <div class="d-flex align-items-center gap-2 flex-wrap small">
+                    <span class="vt-badge">Labeler: {{ labeler_id }}</span>
+                    <span class="vt-badge tabular-nums">{{ labeled_count }} / {{ total_count }} labeled</span>
+                    <span class="vt-badge">English only</span>
+                </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <main class="container py-4" style="max-width: 820px;">
+        <h1 class="h4 fw-bold text-color mb-3">Blind Review Labeling</h1>
+
+        <div class="vt-withheld-card py-2 px-3 small mb-4" role="note">
+            <strong>Labels are human judgments and proxies, not verified ground truth.</strong>
+            Only English reviews are shown here. Predictions and behavioral signals are hidden.
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 px-3 small mb-3" role="status" aria-live="polite">
+                        <span>{{ message }}</span>
+                        {% if can_undo %}
+                            <form method="POST" action="{{ url_for('blind_label') }}" class="m-0">
+                                <input type="hidden" name="action" value="undo_last">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2">Undo last</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if needs_login %}
+            <div class="card p-4 border">
+                <h2 class="h5 fw-bold mb-3 text-color">Labeling Access Required</h2>
+                {% if login_error %}
+                    <div class="alert alert-danger py-2 small">{{ login_error }}</div>
+                {% endif %}
+                <form method="POST" action="{{ url_for('blind_label') }}">
+                    <input type="hidden" name="action" value="login">
+                    <div class="mb-3">
+                        <label for="password" class="form-label small fw-semibold">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Unlock Labeling</button>
+                </form>
+            </div>
+
+        {% elif needs_labeler %}
+            <div class="card p-4 border">
+                <h2 class="h5 fw-bold mb-2 text-color">Enter Your Labeler ID</h2>
+                <p class="small text-secondary mb-3">Used to track progress and compute inter-labeler agreement when a second person labels.</p>
+                <form method="POST" action="{{ url_for('blind_label') }}">
+                    <input type="hidden" name="action" value="set_labeler">
+                    <div class="mb-3">
+                        <label for="labeler_id" class="form-label small fw-semibold">Labeler ID</label>
+                        <input type="text" class="form-control" id="labeler_id" name="labeler_id" placeholder="e.g., alice" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Start Labeling</button>
+                </form>
+            </div>
+
+        {% elif not review %}
+            <div class="card p-5 border text-center">
+                <h2 class="h5 fw-bold mb-2 text-color">All available English reviews labeled</h2>
+                <p class="small text-secondary mb-3">Completed {{ labeled_count }} of {{ total_count }} reviews.</p>
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <a href="{{ url_for('blind_label', back=1) }}" class="btn btn-outline-secondary btn-sm">Review Last Label</a>
+                    {% if can_undo %}
+                        <form method="POST" action="{{ url_for('blind_label') }}" class="m-0">
+                            <input type="hidden" name="action" value="undo_last">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Undo Last</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+
+        {% else %}
+            <!-- Progress bar -->
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small text-secondary mb-1 tabular-nums">
+                    <span>Session Progress</span>
+                    <span>{{ labeled_count }} / {{ total_count }} ({{ progress_pct }}%)</span>
+                </div>
+                <div class="vt-dist-bar" role="progressbar" aria-label="Labeling progress" aria-valuenow="{{ labeled_count }}" aria-valuemin="0" aria-valuemax="{{ total_count }}">
+                    <div class="vt-dist-seg vt-dist-seg--genuine" style="width: {{ progress_pct }}%;"></div>
+                </div>
+            </div>
+
+            <div class="card p-4 border mb-3">
+                <div class="d-flex flex-wrap gap-2 mb-3 small">
+                    <span class="vt-badge">{{ review.product_name }}</span>
+                    <span class="vt-badge tabular-nums">Rating: {{ review.rating if review.rating is not none else 'N/A' }}</span>
+                    <span class="vt-badge">Date: {{ review.date if review.date else 'N/A' }}</span>
+                    <span class="vt-badge">Verified: {{ 'Yes' if review.verified == 1 else ('No' if review.verified == 0 else 'Unknown') }}</span>
+                </div>
+
+                <div class="p-4 border rounded-2 bg-white mb-4 text-color" style="white-space: pre-wrap; line-height: 1.65; font-size: 1.125rem;">{{ review.review_text }}</div>
+
+                <form id="labelForm" method="POST" action="{{ url_for('blind_label') }}">
+                    <input type="hidden" name="action" value="save_label">
+                    <input type="hidden" name="review_uid" value="{{ review.review_uid }}">
+
+                    <div class="mb-4">
+                        <div class="small fw-semibold text-secondary mb-2">Optional Reason Tags (multi-select):</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for tag in reason_tags %}
+                                <label class="btn btn-outline-secondary py-2 px-3 d-inline-flex align-items-center gap-2" style="font-size: 0.9rem;">
+                                    <input type="checkbox" name="reason_tags" value="{{ tag }}" class="form-check-input m-0"
+                                        {% if current_label and tag in current_label.reason_tags %}checked{% endif %}>
+                                    <span>{{ tag }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    {% if current_label %}
+                        <p class="small text-secondary mb-3">Current saved label: <strong>{{ current_label.label }}</strong></p>
+                    {% endif %}
+
+                    <div class="d-grid gap-2 d-sm-flex flex-wrap">
+                        <button type="submit" name="label" value="likely_genuine" id="btnGenuine" class="btn btn-outline-secondary btn-lg fw-semibold flex-fill">
+                            <span class="vt-badge vt-badge-genuine me-1">✓</span> Likely Genuine <kbd class="ms-1 small">G</kbd>
+                        </button>
+                        <button type="submit" name="label" value="likely_suspicious" id="btnSuspicious" class="btn btn-outline-secondary btn-lg fw-semibold flex-fill">
+                            <span class="vt-badge vt-badge-suspicious me-1">△</span> Likely Suspicious <kbd class="ms-1 small">S</kbd>
+                        </button>
+                        <button type="submit" name="label" value="unsure" id="btnUnsure" class="btn btn-outline-secondary btn-lg fw-semibold flex-fill">
+                            <span class="vt-badge vt-badge-uncertain me-1">○</span> Unsure <kbd class="ms-1 small">U</kbd>
+                        </button>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
+                        <div class="d-flex gap-2">
+                            <a href="{{ url_for('blind_label', skip=review.review_uid) }}" id="btnSkip" class="btn btn-outline-secondary">
+                                Skip <kbd class="ms-1 small">K</kbd>
+                            </a>
+                            <a href="{{ url_for('blind_label', back=1) }}" id="btnBack" class="btn btn-outline-secondary">
+                                Back <kbd class="ms-1 small">B</kbd>
+                            </a>
+                        </div>
+                        <span class="small text-muted">Shortcuts: G, S, U, K, B</span>
+                    </div>
+                </form>
+            </div>
+
+            {% if can_undo %}
+                <form method="POST" action="{{ url_for('blind_label') }}" class="text-end">
+                    <input type="hidden" name="action" value="undo_last">
+                    <button type="submit" class="btn btn-link btn-sm text-secondary">Undo previous label</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    </main>
+
+    <script>
+        document.addEventListener("keydown", function (e) {
+            if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+            const k = e.key.toLowerCase();
+            if (k === "g") document.getElementById("btnGenuine")?.click();
+            else if (k === "s") document.getElementById("btnSuspicious")?.click();
+            else if (k === "u") document.getElementById("btnUnsure")?.click();
+            else if (k === "k") document.getElementById("btnSkip")?.click();
+            else if (k === "b") document.getElementById("btnBack")?.click();
+        });
+    </script>
+</body>
+</html>

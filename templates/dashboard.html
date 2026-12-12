@@ -4,53 +4,48 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Model Dashboard - VeriTrust AI</title>
-    
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Bootstrap 5 CSS -->
+
+    <!-- Bootstrap 5 CSS (existing project dependency) -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    
-    <!-- Bootstrap Icons -->
+
+    <!-- Bootstrap Icons (existing project dependency) -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    
-    <!-- Custom CSS -->
+
+    <!-- Custom Design System CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    
-    <!-- Chart.js CDN -->
+
+    <!-- Chart.js CDN (existing project dependency) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <!-- Navigation Bar -->
-    <nav class="navbar navbar-expand-lg py-3">
+    <nav class="navbar navbar-expand-lg py-3 no-print">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}">
                 <span class="d-inline-flex align-items-center justify-content-center bg-black text-white rounded-2" style="width: 28px; height: 28px; font-size: 14px;">
-                    <i class="bi bi-shield-check"></i>
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
                 </span>
                 <span class="fw-bold tracking-tight">VeriTrust AI</span>
             </a>
-            
-            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
-            
+
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto align-items-center gap-1">
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('index') }}">Home</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link active" href="{{ url_for('dashboard') }}">Dashboard</a>
+                        <a class="nav-link active" aria-current="page" href="{{ url_for('dashboard') }}">Dashboard</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('report') }}">Documentation</a>
                     </li>
                     <li class="nav-item ms-2">
                         <button id="themeToggleBtn" class="btn btn-outline-secondary btn-icon-only" aria-label="Toggle Theme">
-                            <i class="bi bi-moon"></i>
+                            <i class="bi bi-moon" aria-hidden="true"></i>
                         </button>
                     </li>
                 </ul>
@@ -58,86 +53,75 @@
         </div>
     </nav>
 
-    <!-- Main Container -->
     <main class="container py-4">
-        <!-- Dashboard Header -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
-                <h1 class="fw-bold mb-1 fs-3">Performance & Analytics Dashboard</h1>
-                <p class="text-secondary mb-0 small">Real-time statistics of predictions and training evaluation metrics.</p>
+                <h1 class="fw-bold mb-1 fs-3 text-color">Analytics &amp; Model Dashboard</h1>
+                <p class="text-secondary mb-0 small">Logged analysis counts and benchmark evaluation metadata for active model: <strong>{{ model_name }}</strong>.</p>
             </div>
             <div>
-                <button id="btnClearHistory" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-trash3 me-1"></i> Clear Prediction Logs
+                <button id="btnClearHistory" class="btn btn-outline-secondary btn-sm no-print">
+                    <i class="bi bi-trash3 me-1" aria-hidden="true"></i> Clear Prediction Logs
                 </button>
             </div>
         </div>
 
-        <!-- 1. Stats Counter Cards -->
-        <div class="row g-3 mb-4">
-            <!-- Total Analyzed -->
-            <div class="col-6 col-md-4 col-lg-2">
+        <!-- 1. Responsive KPI Grid (1 col phone, 2 col tablet, 3 col desktop) -->
+        <section class="row g-3 mb-4" aria-label="Summary counts">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Total Reviews</div>
-                    <h3 class="fw-bold mb-0 text-color" id="statTotal">{{ total_reviews }}</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Total Reviews Logged</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums" id="statTotal">{{ total_reviews }}</div>
                 </div>
             </div>
-
-            <!-- Suspicious Detected -->
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Suspicious Reviews</div>
-                    <h3 class="fw-bold mb-0 text-color" id="statFake">{{ fake_count }}</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Suspicious Estimates</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums" id="statFake">{{ fake_count }}</div>
                 </div>
             </div>
-
-            <!-- Genuine Detected -->
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Genuine Reviews</div>
-                    <h3 class="fw-bold mb-0 text-color" id="statGenuine">{{ genuine_count }}</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Likely Genuine Estimates</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums" id="statGenuine">{{ genuine_count }}</div>
                 </div>
             </div>
-
-            <!-- Products Logged -->
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Products Logged</div>
-                    <h3 class="fw-bold mb-0 text-color">{{ total_products }}</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Products Logged</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums">{{ total_products }}</div>
                 </div>
             </div>
-
-            <!-- Average Trust Score -->
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Avg Trust Rating</div>
-                    <h3 class="fw-bold mb-0 text-color">{{ avg_trust_score }}%</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Avg Trust Score</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums">{{ avg_trust_score }}%</div>
                 </div>
             </div>
-
-            <!-- Active Model Accuracy -->
-            <div class="col-6 col-md-4 col-lg-2">
+            <div class="col-12 col-sm-6 col-lg-4">
                 <div class="card h-100 p-3">
-                    <div class="text-secondary small fw-medium text-uppercase tracking-wide mb-1" style="font-size: 0.7rem;">Model Accuracy</div>
-                    <h3 class="fw-bold mb-0 text-color">{{ accuracy }}%</h3>
+                    <div class="text-secondary small fw-medium text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Benchmark Accuracy ({{ model_name }})</div>
+                    <div class="h3 fw-bold mb-0 text-color tabular-nums">{{ accuracy }}%</div>
                 </div>
+            </div>
+        </section>
+
+        <!-- SYNTHETIC-DATA WARNING DIRECTLY ABOVE MODEL METRICS BLOCK -->
+        <div class="vt-withheld-card mb-4" role="note" aria-label="Synthetic training data limitation">
+            <div class="small text-color">
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                <strong>Important Limitation:</strong> The current model was trained mostly on synthetic data. These metrics do not reflect performance on real marketplace reviews. Only English reviews are analyzed.
             </div>
         </div>
 
-        <div class="alert alert-light border border-dark mb-4 py-2 px-3 small">
-            <i class="bi bi-info-circle me-1"></i>
-            The current model was trained mostly on synthetic data. These metrics do not reflect performance on real marketplace reviews.
-        </div>
-
-        <!-- 2. Charts and Evaluation -->
-        <div class="row g-4 mb-4">
-            <!-- Model Performance Chart -->
+        <!-- 2. Model Evaluation Metrics & Confusion Matrix -->
+        <section class="row g-4 mb-4" aria-label="Model evaluation metrics">
             <div class="col-lg-8">
                 <div class="card h-100">
                     <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="fw-semibold mb-0 fs-6 text-color">Model Comparison (Logistic Regression vs Random Forest)</h5>
-                            <span class="badge">Validation Metrics</span>
+                        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                            <h2 class="fw-semibold mb-0 fs-6 text-color">Model Comparison (Logistic Regression vs Random Forest)</h2>
+                            <span class="vt-badge">Benchmark Split</span>
                         </div>
                         <div style="position: relative; height: 280px; width: 100%;">
                             <canvas id="modelCompareChart"></canvas>
@@ -146,50 +130,46 @@
                 </div>
             </div>
 
-            <!-- Confusion Matrix Display -->
             <div class="col-lg-4">
                 <div class="card h-100">
                     <div class="card-body p-4 d-flex flex-column">
-                        <h5 class="fw-semibold mb-1 fs-6 text-color">Confusion Matrix</h5>
+                        <h2 class="fw-semibold mb-1 fs-6 text-color">Confusion Matrix</h2>
                         <p class="small text-secondary mb-3">Test split evaluation for active {{ model_name }} model.</p>
-                        
+
                         <div class="confusion-matrix-container flex-grow-1 d-flex flex-column justify-content-center">
-                            <!-- Matrix Header -->
                             <div class="row g-1 text-center fw-medium mb-1 small text-secondary">
                                 <div class="col-4 text-start">Actual \ Pred</div>
                                 <div class="col-4">Genuine (0)</div>
                                 <div class="col-4">Suspicious (1)</div>
                             </div>
-                            
-                            <!-- Row 1: Actual Genuine -->
+
                             <div class="row g-1 text-center align-items-center mb-1">
                                 <div class="col-4 text-start fw-medium small text-color">Genuine (0)</div>
                                 <div class="col-4">
                                     <div class="matrix-cell bg-black text-white py-2 rounded-1">
-                                        <div class="fw-bold fs-6" id="cellTN">0</div>
+                                        <div class="fw-bold fs-6 tabular-nums" id="cellTN">0</div>
                                         <div style="font-size: 0.65rem;" class="text-white-50">TN</div>
                                     </div>
                                 </div>
                                 <div class="col-4">
                                     <div class="matrix-cell border py-2 rounded-1 text-color">
-                                        <div class="fw-bold fs-6" id="cellFP">0</div>
+                                        <div class="fw-bold fs-6 tabular-nums" id="cellFP">0</div>
                                         <div style="font-size: 0.65rem;" class="text-secondary">FP</div>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Row 2: Actual Suspicious -->
                             <div class="row g-1 text-center align-items-center">
                                 <div class="col-4 text-start fw-medium small text-color">Suspicious (1)</div>
                                 <div class="col-4">
                                     <div class="matrix-cell border py-2 rounded-1 text-color">
-                                        <div class="fw-bold fs-6" id="cellFN">0</div>
+                                        <div class="fw-bold fs-6 tabular-nums" id="cellFN">0</div>
                                         <div style="font-size: 0.65rem;" class="text-secondary">FN</div>
                                     </div>
                                 </div>
                                 <div class="col-4">
                                     <div class="matrix-cell bg-black text-white py-2 rounded-1">
-                                        <div class="fw-bold fs-6" id="cellTP">0</div>
+                                        <div class="fw-bold fs-6 tabular-nums" id="cellTP">0</div>
                                         <div style="font-size: 0.65rem;" class="text-white-50">TP</div>
                                     </div>
                                 </div>
@@ -198,80 +178,71 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- 3. Logs Tables & History -->
-        <div class="row g-4 mb-4">
-            <!-- Product URL Logs -->
-            <div class="col-12">
-                <div class="card h-100">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="fw-semibold mb-0 fs-6 text-color">Recent Product Analysis Logs</h5>
-                            <span class="badge border border-dark text-black bg-white">E-Commerce URL Verifications</span>
-                        </div>
-                        
-                        <div class="table-responsive">
-                            <table class="table align-middle mb-0" style="font-size: 0.85rem;">
-                                <thead>
-                                    <tr>
-                                        <th scope="col" style="width: 10%;">ID</th>
-                                        <th scope="col" style="width: 45%;">Product Title</th>
-                                        <th scope="col" style="width: 15%;">Platform</th>
-                                        <th scope="col" style="width: 15%;">Trust Score</th>
-                                        <th scope="col" style="width: 15%;">Reviews Analyzed</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for row in product_history %}
-                                        <tr>
-                                            <td class="text-secondary">#P{{ row.id }}</td>
-                                            <td>
-                                                <a href="{{ url_for('product_result', analysis_id=row.id) }}" class="text-decoration-none text-color fw-medium text-truncate d-inline-block" style="max-width: 320px;" title="View Product Report">
-                                                    {{ row.product_name }}
-                                                </a>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-secondary-subtle text-color">{{ row.platform or 'E-Commerce' }}</span>
-                                            </td>
-                                            <td>
-                                                {% if row.trust_score >= 70 %}
-                                                    <span class="badge bg-black text-white">{{ row.trust_score }}% Trust</span>
-                                                {% elif row.trust_score >= 40 %}
-                                                    <span class="badge border border-dark text-black">{{ row.trust_score }}% Trust</span>
-                                                {% else %}
-                                                    <span class="badge bg-danger text-white">{{ row.trust_score }}% Trust</span>
-                                                {% endif %}
-                                            </td>
-                                            <td><span class="badge border">{{ row.total_reviews }} reviews</span></td>
-                                        </tr>
-                                    {% else %}
-                                        <tr>
-                                            <td colspan="5" class="text-center text-secondary py-4 small">
-                                                No product analyses logged yet. Enter a product URL on the homepage to start analyzing reviews.
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+        <!-- 3. Recent Product Analysis Logs -->
+        <section class="card mb-4" aria-label="Recent product analysis logs">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h2 class="fw-semibold mb-0 fs-6 text-color">Recent Product Analysis Logs</h2>
+                <span class="vt-badge">Saved Analyses</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="vt-table-wrap border-0 rounded-0">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">ID</th>
+                                <th scope="col">Product Title</th>
+                                <th scope="col">Platform</th>
+                                <th scope="col">Trust Score</th>
+                                <th scope="col">Reviews</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in product_history %}
+                                <tr>
+                                    <td class="text-secondary tabular-nums">#P{{ row.id }}</td>
+                                    <td>
+                                        <a href="{{ url_for('product_result', analysis_id=row.id) }}" class="text-decoration-none text-color fw-medium">
+                                            {{ row.product_name }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="vt-badge">{{ row.platform or 'E-Commerce' }}</span>
+                                    </td>
+                                    <td>
+                                        {% if row.trust_score >= 70 %}
+                                            <span class="vt-badge vt-badge-genuine tabular-nums">✓ {{ row.trust_score }}% Trust</span>
+                                        {% elif row.trust_score >= 40 %}
+                                            <span class="vt-badge vt-badge-uncertain tabular-nums">○ {{ row.trust_score }}% Trust</span>
+                                        {% else %}
+                                            <span class="vt-badge vt-badge-suspicious tabular-nums">△ {{ row.trust_score }}% Trust</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="tabular-nums"><span class="vt-badge">{{ row.total_reviews }} reviews</span></td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-secondary py-4 small">
+                                        No product analyses logged yet. Enter a product URL or upload reviews on the homepage to get started.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
-        </div>
+        </section>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer mt-auto py-4 border-top">
+    <footer class="footer mt-auto py-4 border-top no-print">
         <div class="container text-center text-secondary">
-            <p class="mb-1 small">Fake Product Review Detection using Machine Learning</p>
-            <small class="text-muted">&copy; 2026 VeriTrust AI. Developed for B.Tech AI & ML Curriculum. Production-ready interface.</small>
+            <p class="mb-1 small">VeriTrust AI &mdash; Product Review Authenticity Analysis</p>
+            <small class="text-muted">&copy; 2026 VeriTrust AI. Developed for B.Tech AI &amp; ML Curriculum.</small>
         </div>
     </footer>
 
-    <!-- Pass backend parameters to JS -->
     <script>
-        // Models accuracy metrics
         const lrMetrics = {
             accuracy: {{ lr_metrics.get('accuracy', 0.0) }},
             precision: {{ lr_metrics.get('precision', 0.0) }},
@@ -286,11 +257,8 @@
             f1_score: {{ rf_metrics.get('f1_score', 0.0) }}
         };
     </script>
-    
-    <!-- Bootstrap 5 Bundle JS -->
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- Custom Javascript -->
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>
 </html>

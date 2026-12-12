@@ -3,20 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VeriTrust AI — Fake Product Review Detection</title>
-    
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
+    <title>VeriTrust AI &mdash; Product Review Authenticity Analysis</title>
+
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    
+
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    
-    <!-- Custom CSS -->
+
+    <!-- Custom Design System CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
@@ -27,7 +22,7 @@
                 <span class="visually-hidden">Loading...</span>
             </div>
             <h5 class="fw-semibold mb-1 text-color">Analyzing Product Reviews...</h5>
-            <p class="small text-secondary mb-0">Extracting lexical features, stylometric signals, and sentiment extremity...</p>
+            <p class="small text-secondary mb-0">Validating input, checking language, and running ML estimates...</p>
         </div>
     </div>
 
@@ -35,14 +30,14 @@
     <nav class="navbar navbar-expand-lg border-bottom py-3">
         <div class="container">
             <a class="navbar-brand" href="{{ url_for('index') }}">
-                <i class="bi bi-shield-check"></i>
+                <i class="bi bi-shield-check" aria-hidden="true"></i>
                 <span>VeriTrust AI</span>
             </a>
-            
+
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
-            
+
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto align-items-center gap-1">
                     <li class="nav-item">
@@ -56,7 +51,7 @@
                     </li>
                     <li class="nav-item ms-2">
                         <button id="themeToggleBtn" class="btn btn-outline-secondary btn-icon-only" aria-label="Toggle Theme">
-                            <i class="bi bi-moon-stars"></i>
+                            <i class="bi bi-moon-stars" aria-hidden="true"></i>
                         </button>
                     </li>
                 </ul>
@@ -64,21 +59,14 @@
         </div>
     </nav>
 
-    <!-- Main Container -->
     <main class="container py-5">
-        <!-- Alert Messages -->
+        <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
                     <div class="alert alert-{{ category }} alert-dismissible fade show mb-4" role="alert">
                         <div class="d-flex align-items-center gap-2">
-                            {% if category == 'danger' %}
-                                <i class="bi bi-exclamation-octagon-fill fs-5"></i>
-                            {% elif category == 'warning' %}
-                                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
-                            {% else %}
-                                <i class="bi bi-info-circle-fill fs-5"></i>
-                            {% endif %}
+                            <i class="bi bi-info-circle-fill fs-5" aria-hidden="true"></i>
                             <div>{{ message }}</div>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -87,163 +75,177 @@
             {% endif %}
         {% endwith %}
 
-        <!-- Extraction Failure State (Shown when website blocks scraping or returns 0 reviews) -->
+        <!-- Extraction Failure Diagnostic Card (single card, tailored next action per category) -->
         {% if extraction_failure %}
-            <div class="card border border-dark mb-4 p-4 bg-light" id="extractionFailureCard">
+            <section class="vt-withheld-card mb-4" id="extractionFailureCard" role="alert">
                 <div class="d-flex align-items-start gap-3">
-                    <span class="d-inline-flex align-items-center justify-content-center bg-black text-white rounded-circle flex-shrink-0" style="width: 36px; height: 36px; font-size: 18px;">
-                        <i class="bi bi-exclamation-triangle"></i>
-                    </span>
+                    <i class="bi bi-exclamation-triangle fs-4 text-color flex-shrink-0" aria-hidden="true"></i>
                     <div class="flex-grow-1">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                            <h5 class="fw-bold mb-0 text-color">{{ extraction_failure.title }}</h5>
+                            <h2 class="h5 fw-bold mb-0 text-color">{{ extraction_failure.title }}</h2>
                             <div class="d-flex gap-1 flex-wrap align-items-center">
-                                <span class="badge border border-dark text-black bg-white">Platform: {{ extraction_failure.platform }}</span>
+                                <span class="vt-badge">Platform: {{ extraction_failure.platform }}</span>
                                 {% if extraction_failure.category %}
-                                    <span class="badge bg-secondary-subtle text-dark border">Category: {{ extraction_failure.category }}</span>
+                                    <span class="vt-badge vt-badge-suspicious">Category: {{ extraction_failure.category }}</span>
                                 {% endif %}
                             </div>
                         </div>
                         <p class="text-secondary small mb-2 text-break">
                             <strong>Target:</strong> {{ extraction_failure.product_name }} &bull; <span class="d-inline-block text-break">{{ extraction_failure.url }}</span>
                         </p>
-                        <div class="p-3 border rounded-2 bg-white mb-3">
-                            <span class="small fw-semibold text-secondary d-block text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.05em;">Failure Reason / Technical Diagnostics:</span>
-                            <p class="mb-0 small text-color text-break"><i class="bi bi-info-circle me-1"></i> {{ extraction_failure.reason }}</p>
+                        <div class="p-3 border rounded-2 bg-white mb-2">
+                            <span class="small fw-semibold text-secondary d-block text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: 0.05em;">Technical Diagnostic</span>
+                            <p class="mb-0 small text-color text-break">{{ extraction_failure.reason }}</p>
                         </div>
+
+                        <!-- Tailored next action per failure category -->
+                        <p class="small text-secondary mb-3">
+                            <strong>Suggested next step:</strong>
+                            {% if extraction_failure.category == 'WAF_BOT_BLOCK' %}
+                                This site blocked automated access. Use the <strong>Upload CSV</strong> or <strong>Paste reviews</strong> fallback below, or the browser extension <em>(in development)</em>.
+                            {% elif extraction_failure.category == 'CAPTCHA_CHALLENGE' %}
+                                The site asked for human verification (CAPTCHA). We do not bypass challenges—please copy reviews into the <strong>CSV / Paste</strong> fallback below.
+                            {% elif extraction_failure.category == 'DYNAMIC_SPA_CONTENT' %}
+                                Reviews are loaded client-side by JavaScript and not present in the static HTML. Export or copy them into the <strong>CSV / Paste</strong> fallback below.
+                            {% elif extraction_failure.category == 'NETWORK_SSL_ERROR' %}
+                                A secure TLS connection could not be completed. Retry in a moment or paste reviews directly below.
+                            {% elif extraction_failure.category == 'HTTP_TIMEOUT' %}
+                                The site took too long to respond. Try retrying once, or use the <strong>CSV / Paste</strong> fallback below.
+                            {% elif extraction_failure.category == 'ZERO_REVIEWS_FOUND' %}
+                                No written customer reviews were found for this item. There is nothing for the model to analyze yet.
+                            {% elif extraction_failure.category == 'URL_RESOLUTION_ERROR' %}
+                                Check that you pasted a valid public <code>http://</code> or <code>https://</code> product link and retry.
+                            {% else %}
+                                Retry the URL once, or use the <strong>CSV / Paste</strong> fallback below.
+                            {% endif %}
+                        </p>
+
                         <div class="d-flex gap-2 flex-wrap">
                             <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('productUrlInput').focus(); window.scrollTo({top: document.getElementById('analyzer').offsetTop - 50, behavior: 'smooth'});">
-                                <i class="bi bi-arrow-repeat me-1"></i> Retry Product URL
+                                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Retry Product URL
                             </button>
-                            <button type="button" class="btn btn-outline-dark btn-sm" onclick="document.getElementById('batchFallbackSection').scrollIntoView({behavior: 'smooth'});">
-                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Upload CSV / Paste Reviews
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('batchFallbackSection').scrollIntoView({behavior: 'smooth'});">
+                                <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Upload CSV / Paste Reviews
                             </button>
                             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('manualAnalyzerSection').scrollIntoView({behavior: 'smooth'}); document.getElementById('reviewTextArea').focus();">
-                                <i class="bi bi-pencil-square me-1"></i> Analyze Review Text Directly
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i> Analyze Review Text Directly
                             </button>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
         {% endif %}
 
-        <!-- Hero Section: Clean, Centered SaaS Layout -->
-        <div class="text-center py-4 mb-4">
+        <!-- Hero Section -->
+        <header class="text-center py-4 mb-4">
             <div class="mb-3">
                 <span class="hero-badge">
-                    <i class="bi bi-shield-check"></i> Machine Learning Review Verification
+                    <i class="bi bi-shield-check" aria-hidden="true"></i> Estimate-Based Review Authenticity Analysis
                 </span>
             </div>
-            <h1 class="display-4 fw-bold mb-3 mx-auto" style="max-width: 820px; letter-spacing: -0.03em;">
-                Inspect Product Reviews with Machine Learning Precision.
+            <h1 class="display-4 fw-bold mb-3 mx-auto" style="max-width: 780px; letter-spacing: -0.03em;">
+                Check product reviews before you trust them.
             </h1>
-            <p class="lead mb-4 mx-auto" style="max-width: 660px;">
-                Submit any e-commerce product link to evaluate customer review authenticity, extract stylometric patterns, and detect fraudulent opinion spam.
+            <p class="lead mb-4 mx-auto" style="max-width: 640px;">
+                Enter a Flipkart product URL—or upload a CSV / paste reviews from any store—to get transparent ML estimates, language coverage, and duplicate checks.
             </p>
-            <div class="d-flex justify-content-center gap-2 flex-wrap text-secondary small">
-                <span class="badge bg-secondary-subtle px-3 py-1.5"><i class="bi bi-cpu me-1"></i> Random Forest &amp; Stylometrics</span>
-                <span class="badge bg-secondary-subtle px-3 py-1.5"><i class="bi bi-check2 me-1"></i> Stylometrics &amp; VADER</span>
-                <span class="badge bg-secondary-subtle px-3 py-1.5"><i class="bi bi-check2 me-1"></i> Explainable Model Weights</span>
+            <div class="d-flex justify-content-center gap-2 flex-wrap small">
+                <span class="vt-badge"><i class="bi bi-cpu" aria-hidden="true"></i> Random Forest &amp; Stylometrics</span>
+                <span class="vt-badge"><i class="bi bi-translate" aria-hidden="true"></i> English Reviews Only</span>
+                <span class="vt-badge"><i class="bi bi-check2" aria-hidden="true"></i> Explainable Indicators</span>
             </div>
-        </div>
+        </header>
 
-        <!-- Analyzer Section (URL Only) -->
-        <div id="analyzer" class="mb-5 pb-3">
+        <!-- Primary Action: URL Analyzer -->
+        <section id="analyzer" class="mb-5" aria-label="Product URL Analyzer">
             <div class="card border">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div class="d-flex align-items-center gap-3">
                         <div class="icon-box">
-                            <i class="bi bi-link-45deg"></i>
+                            <i class="bi bi-link-45deg" aria-hidden="true"></i>
                         </div>
                         <div>
-                            <h5 class="mb-0 fw-semibold">Live E-Commerce URL Analyzer</h5>
-                            <small class="text-secondary">Supported platforms: Amazon, Flipkart, Myntra, Meesho, Ajio, Croma, Reliance Digital</small>
+                            <h2 class="h5 mb-0 fw-semibold">Analyze a Product URL</h2>
+                            <small class="text-secondary">Automated URL extraction is currently supported for Flipkart; other stores use CSV, paste, or the browser extension (in development).</small>
                         </div>
                     </div>
-                    <div class="d-flex gap-1 flex-wrap">
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-amazon me-1"></i> Amazon</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-bag-check me-1"></i> Flipkart</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-tag-fill me-1"></i> Myntra</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-cart3 me-1"></i> Meesho</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-shop me-1"></i> Ajio</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-laptop me-1"></i> Croma</span>
-                        <span class="badge bg-secondary-subtle"><i class="bi bi-phone me-1"></i> Reliance Digital</span>
-                    </div>
+                    <span class="vt-badge vt-badge-genuine">✓ Flipkart URL</span>
                 </div>
 
-                <div class="card-body p-4">
+                <div class="card-body">
                     <form id="productUrlForm" action="{{ url_for('predict_product') }}" method="POST">
-                        <div class="mb-4">
+                        <div class="mb-3">
                             <label for="productUrlInput" class="form-label fw-medium text-secondary mb-2 small text-uppercase" style="letter-spacing: 0.04em;">
                                 Product Page URL <span class="text-danger">*</span>
                             </label>
                             <div class="d-flex flex-column flex-md-row gap-2">
-                                <div class="position-relative flex-grow-1">
-                                    <input type="url" 
-                                           class="form-control py-2.5 px-3" 
-                                           id="productUrlInput" 
-                                           name="product_url" 
-                                           placeholder="https://www.amazon.in/dp/... or https://www.flipkart.com/..." 
-                                           required 
+                                <div class="flex-grow-1">
+                                    <input type="url"
+                                           class="form-control py-2 px-3"
+                                           id="productUrlInput"
+                                           name="product_url"
+                                           placeholder="https://www.flipkart.com/.../p/itm..."
+                                           required
                                            aria-describedby="urlValidationFeedback">
                                 </div>
-                                <button type="submit" class="btn btn-primary px-4 py-2.5 fw-medium" id="btnSubmitUrl">
-                                    <i class="bi bi-arrow-right-circle me-1"></i> Analyze Product Reviews
+                                <button type="submit" class="btn btn-primary px-4 fw-medium" id="btnSubmitUrl">
+                                    <i class="bi bi-arrow-right-circle" aria-hidden="true"></i> Analyze Product Reviews
                                 </button>
                             </div>
-                            <div class="invalid-feedback mt-2 d-block text-danger d-none" id="urlValidationFeedback">
+                            <div class="invalid-feedback mt-2 d-block d-none" id="urlValidationFeedback">
                                 Please enter a valid HTTP or HTTPS product URL link.
                             </div>
                         </div>
 
-                        <!-- Sample Presets & Controls -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                        <!-- Honest loading state (revealed on submit) -->
+                        <div id="urlLoadingSteps" class="vt-step-bar mb-3 d-none" role="status" aria-live="polite">
+                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                            <span id="urlStepText">Analyzing, this can take up to about 30 seconds</span>
+                        </div>
+
+                        <!-- Sample Presets & Controls (Amazon sample removed as requested) -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
                             <div class="d-flex gap-2 flex-wrap align-items-center">
-                                <span class="small text-muted">Test Samples:</span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-3" id="btnAmazonSample">
-                                    <i class="bi bi-amazon me-1"></i> Amazon Sample
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-3" id="btnFlipkartSample">
-                                    <i class="bi bi-bag-check me-1"></i> Flipkart Sample
+                                <span class="small text-muted">Sample:</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFlipkartSample">
+                                    <i class="bi bi-bag-check" aria-hidden="true"></i> Flipkart Sample
                                 </button>
                             </div>
                             <button type="button" class="btn btn-sm btn-link text-secondary" id="btnClearUrl">
-                                <i class="bi bi-x-circle me-1"></i> Clear Input
+                                <i class="bi bi-x-circle" aria-hidden="true"></i> Clear Input
                             </button>
                         </div>
                     </form>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- Batch Fallback Section: CSV Upload & Bulk Paste -->
-        <div id="batchFallbackSection" class="mb-5 pb-2">
+        <!-- Secondary Action: CSV Upload & Bulk Paste Fallback -->
+        <section id="batchFallbackSection" class="mb-5" aria-label="Upload CSV or paste reviews">
             <div class="card border">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div class="d-flex align-items-center gap-3">
                         <div class="icon-box">
-                            <i class="bi bi-file-earmark-spreadsheet"></i>
+                            <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
                         </div>
                         <div>
-                            <h5 class="mb-0 fw-semibold">Can't fetch from a URL? Upload or paste reviews</h5>
-                            <small class="text-secondary">Analyze up to 500 product reviews via CSV file or bulk text using the same ML pipeline</small>
+                            <h2 class="h5 mb-0 fw-semibold">Can't fetch from a URL? Upload or paste reviews</h2>
+                            <small class="text-secondary">Analyze up to 500 reviews using the same pipeline, or use the Chrome Extension <em>(in development)</em>.</small>
                         </div>
                     </div>
-                    <span class="badge border border-dark text-black bg-white">
-                        <i class="bi bi-layers me-1"></i> Batch Fallback
-                    </span>
+                    <span class="vt-badge">Batch Fallback</span>
                 </div>
 
-                <div class="card-body p-4">
+                <div class="card-body">
                     <ul class="nav nav-pills gap-2 mb-4" id="batchFallbackTabs" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active px-3 py-1.5 fw-medium small" id="tab-upload-csv" data-bs-toggle="tab" data-bs-target="#pane-upload-csv" type="button" role="tab" aria-controls="pane-upload-csv" aria-selected="true">
-                                <i class="bi bi-upload me-1"></i> Upload CSV
+                                <i class="bi bi-upload me-1" aria-hidden="true"></i> Upload CSV
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link px-3 py-1.5 fw-medium small" id="tab-paste-reviews" data-bs-toggle="tab" data-bs-target="#pane-paste-reviews" type="button" role="tab" aria-controls="pane-paste-reviews" aria-selected="false">
-                                <i class="bi bi-clipboard-check me-1"></i> Paste reviews
+                                <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i> Paste reviews
                             </button>
                         </li>
                     </ul>
@@ -257,8 +259,8 @@
                                         <label for="csvFileInput" class="form-label fw-medium text-secondary mb-0 small text-uppercase" style="letter-spacing: 0.04em;">
                                             Select CSV File (.csv, max 2 MB, up to 500 reviews) <span class="text-danger">*</span>
                                         </label>
-                                        <a href="{{ url_for('download_sample_csv') }}" class="small text-decoration-none text-dark fw-medium">
-                                            <i class="bi bi-download me-1"></i> Download Sample CSV Template
+                                        <a href="{{ url_for('download_sample_csv') }}" class="small text-decoration-none fw-medium" style="color: var(--accent);">
+                                            <i class="bi bi-download me-1" aria-hidden="true"></i> Download Sample CSV Template
                                         </a>
                                     </div>
                                     <input type="file" class="form-control" id="csvFileInput" name="csv_file" accept=".csv,text/csv" required>
@@ -269,22 +271,23 @@
 
                                 <div class="row g-3 mb-3">
                                     <div class="col-md-4">
-                                        <label class="form-label small text-secondary mb-1">Product Name (Optional)</label>
-                                        <input type="text" class="form-control form-control-sm" name="product_name" placeholder="e.g., Wireless Earbuds">
+                                        <label for="csvProductName" class="form-label small text-secondary mb-1">Product Name (Optional)</label>
+                                        <input type="text" class="form-control form-control-sm" id="csvProductName" name="product_name" placeholder="e.g., Wireless Earbuds">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label small text-secondary mb-1">Platform (Optional)</label>
-                                        <input type="text" class="form-control form-control-sm" name="platform_name" placeholder="e.g., Amazon, Flipkart">
+                                        <label for="csvPlatformName" class="form-label small text-secondary mb-1">Platform (Optional)</label>
+                                        <input type="text" class="form-control form-control-sm" id="csvPlatformName" name="platform_name" placeholder="e.g., Amazon, Flipkart">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label small text-secondary mb-1">Product URL (Optional)</label>
-                                        <input type="url" class="form-control form-control-sm" name="product_url" placeholder="https://...">
+                                        <label for="csvProductUrl" class="form-label small text-secondary mb-1">Product URL (Optional)</label>
+                                        <input type="url" class="form-control form-control-sm" id="csvProductUrl" name="product_url" placeholder="https://...">
                                     </div>
                                 </div>
 
-                                <div class="d-flex justify-content-end pt-2 border-top">
-                                    <button type="submit" class="btn btn-primary px-4 py-1.5 fw-medium">
-                                        <i class="bi bi-cpu me-1"></i> Analyze CSV Reviews
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+                                    <span class="small text-muted">Chrome Extension: <strong>in development</strong> (see <code>extension/README.md</code>).</span>
+                                    <button type="submit" class="btn btn-primary px-4 fw-medium">
+                                        <i class="bi bi-cpu" aria-hidden="true"></i> Analyze CSV Reviews
                                     </button>
                                 </div>
                             </form>
@@ -297,35 +300,35 @@
                                     <label for="bulkReviewsTextarea" class="form-label fw-medium text-secondary mb-2 small text-uppercase" style="letter-spacing: 0.04em;">
                                         Paste Multiple Reviews (max 500 KB, up to 500 reviews) <span class="text-danger">*</span>
                                     </label>
-                                    <textarea class="form-control" id="bulkReviewsTextarea" name="bulk_reviews" rows="6" placeholder="Paste multiple customer reviews here, separated by a blank line, one per line, or --- on its own line..." required></textarea>
+                                    <textarea class="form-control" id="bulkReviewsTextarea" name="bulk_reviews" rows="5" placeholder="Paste multiple customer reviews separated by a blank line, one per line, or --- on its own line..." required></textarea>
                                 </div>
 
                                 <div class="row g-3 mb-3">
                                     <div class="col-md-3">
                                         <label for="bulkSeparatorSelect" class="form-label small text-secondary mb-1">Separator</label>
                                         <select class="form-select form-select-sm" id="bulkSeparatorSelect" name="separator">
-                                            <option value="blank_line" selected>Blank line between reviews (Default)</option>
+                                            <option value="blank_line" selected>Blank line (Default)</option>
                                             <option value="one_per_line">One review per line</option>
                                             <option value="triple_dash">--- on its own line</option>
                                         </select>
                                     </div>
                                     <div class="col-md-3">
-                                        <label class="form-label small text-secondary mb-1">Product Name (Optional)</label>
-                                        <input type="text" class="form-control form-control-sm" name="product_name" placeholder="e.g., Running Shoes">
+                                        <label for="pasteProductName" class="form-label small text-secondary mb-1">Product Name (Optional)</label>
+                                        <input type="text" class="form-control form-control-sm" id="pasteProductName" name="product_name" placeholder="e.g., Running Shoes">
                                     </div>
                                     <div class="col-md-3">
-                                        <label class="form-label small text-secondary mb-1">Platform (Optional)</label>
-                                        <input type="text" class="form-control form-control-sm" name="platform_name" placeholder="e.g., Myntra, Meesho">
+                                        <label for="pastePlatformName" class="form-label small text-secondary mb-1">Platform (Optional)</label>
+                                        <input type="text" class="form-control form-control-sm" id="pastePlatformName" name="platform_name" placeholder="e.g., Myntra, Meesho">
                                     </div>
                                     <div class="col-md-3">
-                                        <label class="form-label small text-secondary mb-1">Product URL (Optional)</label>
-                                        <input type="url" class="form-control form-control-sm" name="product_url" placeholder="https://...">
+                                        <label for="pasteProductUrl" class="form-label small text-secondary mb-1">Product URL (Optional)</label>
+                                        <input type="url" class="form-control form-control-sm" id="pasteProductUrl" name="product_url" placeholder="https://...">
                                     </div>
                                 </div>
 
-                                <div class="d-flex justify-content-end pt-2 border-top">
-                                    <button type="submit" class="btn btn-primary px-4 py-1.5 fw-medium">
-                                        <i class="bi bi-cpu me-1"></i> Analyze Pasted Reviews
+                                <div class="d-flex justify-content-end pt-3 border-top">
+                                    <button type="submit" class="btn btn-primary px-4 fw-medium">
+                                        <i class="bi bi-cpu" aria-hidden="true"></i> Analyze Pasted Reviews
                                     </button>
                                 </div>
                             </form>
@@ -333,144 +336,165 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- Manual Review Submission Section (Direct Review Text Analysis) -->
-        <div id="manualAnalyzerSection" class="mb-5 pb-2">
+        <!-- Platform Support Table -->
+        <section class="mb-5" aria-label="Platform support status">
+            <h2 class="h4 fw-bold mb-2">Platform Support</h2>
+            <p class="small text-secondary mb-3">Honest current status for each e-commerce platform. Automated URL extraction works only where permitted and reachable.</p>
+            <div class="vt-table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Platform</th>
+                            <th>URL Extraction</th>
+                            <th>Recommended Method</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">Flipkart</td>
+                            <td><span class="vt-badge vt-badge-genuine">✓ Supported (local)</span></td>
+                            <td class="small text-secondary">Paste product URL (live tested locally; Render datacenter IPs untested) or use CSV / paste.</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-semibold">Amazon India</td>
+                            <td><span class="vt-badge vt-badge-uncertain">○ Blocked / Limited</span></td>
+                            <td class="small text-secondary">Use CSV upload, Paste reviews, or Chrome Extension <em>(in development)</em>.</td>
+                        </tr>
+                        <tr>
+                            <td class="fw-semibold">Myntra, Meesho, Ajio, Croma, Reliance Digital</td>
+                            <td><span class="vt-badge vt-badge-uncertain">○ Blocked / Dynamic SPA</span></td>
+                            <td class="small text-secondary">Use CSV upload, Paste reviews, or Chrome Extension <em>(in development)</em>.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Direct Single Review Text Analyzer (Secondary) -->
+        <section id="manualAnalyzerSection" class="mb-5" aria-label="Direct single review text analyzer">
             <div class="card border">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div class="d-flex align-items-center gap-3">
                         <div class="icon-box">
-                            <i class="bi bi-pencil-square"></i>
+                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
                         </div>
                         <div>
-                            <h5 class="mb-0 fw-semibold">Direct Review Text Analyzer</h5>
-                            <small class="text-secondary">Analyze any customer review text copied directly from an e-commerce platform</small>
+                            <h2 class="h5 mb-0 fw-semibold">Direct Review Text Analyzer</h2>
+                            <small class="text-secondary">Quickly inspect a single customer review copied from any site</small>
                         </div>
                     </div>
-                    <span class="badge border border-dark text-black bg-white">
-                        <i class="bi bi-person-check me-1"></i> Direct Text Mode
-                    </span>
+                    <span class="vt-badge">Single Text</span>
                 </div>
 
-                <div class="card-body p-4">
+                <div class="card-body">
                     <form id="predictionForm" action="{{ url_for('predict') }}" method="POST">
                         <div class="mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <label for="reviewTextArea" class="form-label fw-medium text-secondary mb-0 small text-uppercase" style="letter-spacing: 0.04em;">
                                     Paste Customer Review Text <span class="text-danger">*</span>
                                 </label>
-                                <span id="charCounter" class="badge text-secondary py-1 px-2 fw-medium">0 / 2000 chars</span>
+                                <span id="charCounter" class="vt-badge tabular-nums">0 / 2000 chars</span>
                             </div>
-                            <textarea class="form-control" 
-                                      id="reviewTextArea" 
-                                      name="review" 
-                                      rows="4" 
-                                      placeholder="Paste any customer review text copied directly from an e-commerce page (minimum 15 characters)..." 
-                                      maxlength="2000" 
+                            <textarea class="form-control"
+                                      id="reviewTextArea"
+                                      name="review"
+                                      rows="4"
+                                      placeholder="Paste a customer review (minimum 15 characters)..."
+                                      maxlength="2000"
                                       required></textarea>
-                            <div class="invalid-feedback mt-2 text-danger d-none" id="validationFeedback">
+                            <div class="invalid-feedback mt-2 d-none" id="validationFeedback">
                                 Please write at least 15 characters for a reliable classification.
                             </div>
                         </div>
 
-                        <!-- Sample Presets & Controls -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
                             <div class="d-flex gap-2 flex-wrap align-items-center">
-                                <span class="small text-muted">Test Presets:</span>
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-3" id="btnGenuineSample">
-                                    <i class="bi bi-check-circle me-1"></i> Genuine Review Sample
+                                <span class="small text-muted">Presets:</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnGenuineSample">
+                                    Genuine Review Sample
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-3" id="btnFakeSample">
-                                    <i class="bi bi-x-octagon me-1"></i> Suspicious Spam Sample
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFakeSample">
+                                    Suspicious Spam Sample
                                 </button>
                             </div>
                             <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-link text-secondary" id="btnClear">
-                                    <i class="bi bi-x-circle me-1"></i> Clear Input
-                                </button>
-                                <button type="submit" class="btn btn-primary px-4 py-1.5 fw-medium" id="btnSubmit">
-                                    <i class="bi bi-cpu me-1"></i> Analyze Text
+                                <button type="button" class="btn btn-sm btn-link text-secondary" id="btnClear">Clear</button>
+                                <button type="submit" class="btn btn-primary px-4 fw-medium" id="btnSubmit">
+                                    <i class="bi bi-cpu" aria-hidden="true"></i> Analyze Text
                                 </button>
                             </div>
                         </div>
                     </form>
                 </div>
             </div>
-        </div>
+        </section>
 
-
-        <!-- Feature Grid: Pipeline Architecture -->
-        <div class="py-4 mb-4">
-            <div class="mb-4">
-                <span class="badge bg-secondary-subtle text-uppercase mb-2" style="letter-spacing: 0.05em;">Architecture</span>
-                <h2 class="fw-bold mb-2">How the Machine Learning Pipeline Works</h2>
-                <p class="text-secondary small mb-0" style="max-width: 650px;">
-                    Every submitted product review is processed through a multi-stage feature extraction pipeline before classification.
-                </p>
-            </div>
-
-            <div class="row g-4">
-                <!-- Card 1 -->
-                <div class="col-lg-4 col-md-6">
+        <!-- How It Works (3 Steps) -->
+        <section class="mb-5" aria-label="How VeriTrust AI works">
+            <h2 class="h4 fw-bold mb-3">How it works</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
                     <div class="card h-100 p-4">
-                        <div class="icon-box mb-3">
-                            <i class="bi bi-funnel"></i>
-                        </div>
-                        <h4 class="fw-semibold mb-2">01. TF-IDF Lexical Extraction</h4>
-                        <p class="text-secondary small mb-4">
-                            Extracts unigram and bigram word frequencies after NLTK tokenization and WordNet lemmatization, pinpointing deceptive marketing vocabulary and bot phrases.
-                        </p>
-                        <div class="mt-auto pt-3 border-top">
-                            <span class="badge bg-secondary-subtle">N-Gram Vectorizer</span>
-                        </div>
+                        <div class="small fw-semibold text-secondary mb-1">Step 1</div>
+                        <h3 class="h6 fw-bold mb-2">Collect real reviews</h3>
+                        <p class="small text-secondary mb-0">Provide a Flipkart URL, upload a CSV, or paste reviews directly. No synthetic reviews are ever generated.</p>
                     </div>
                 </div>
-
-                <!-- Card 2 -->
-                <div class="col-lg-4 col-md-6">
+                <div class="col-md-4">
                     <div class="card h-100 p-4">
-                        <div class="icon-box mb-3">
-                            <i class="bi bi-bar-chart"></i>
-                        </div>
-                        <h4 class="fw-semibold mb-2">02. Stylometric Statistics</h4>
-                        <p class="text-secondary small mb-4">
-                            Calculates structural metrics including punctuation density, capitalization ratios, review character length, and average word length to detect unnatural bot formatting.
-                        </p>
-                        <div class="mt-auto pt-3 border-top">
-                            <span class="badge bg-secondary-subtle">Dense Feature Matrix</span>
-                        </div>
+                        <div class="small fw-semibold text-secondary mb-1">Step 2</div>
+                        <h3 class="h6 fw-bold mb-2">Filter to English &amp; run ML</h3>
+                        <p class="small text-secondary mb-0">Reviews are deduplicated, filtered to English only (non-English reviews are marked Not analyzed), and scored using TF-IDF, stylometrics, and VADER features.</p>
                     </div>
                 </div>
-
-                <!-- Card 3 -->
-                <div class="col-lg-4 col-md-6">
+                <div class="col-md-4">
                     <div class="card h-100 p-4">
-                        <div class="icon-box mb-3">
-                            <i class="bi bi-activity"></i>
-                        </div>
-                        <h4 class="fw-semibold mb-2">03. VADER Sentiment Polarity</h4>
-                        <p class="text-secondary small mb-4">
-                            Measures positive and negative sentiment intensity scores, exposing extreme emotional manipulation and fake 5-star promotional or 1-star attack patterns.
-                        </p>
-                        <div class="mt-auto pt-3 border-top">
-                            <span class="badge bg-secondary-subtle">Sentiment Intensity</span>
-                        </div>
+                        <div class="small fw-semibold text-secondary mb-1">Step 3</div>
+                        <h3 class="h6 fw-bold mb-2">Read the evidence report</h3>
+                        <p class="small text-secondary mb-0">See sample size, excluded non-English reviews, missing signals, and individual review model scores before any overall result.</p>
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- What This Can and Cannot Tell You -->
+        <section class="mb-4" aria-label="Capabilities and limitations">
+            <h2 class="h4 fw-bold mb-3">What this can and cannot tell you</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="card h-100 p-4">
+                        <h3 class="h6 fw-bold mb-2"><span class="vt-badge vt-badge-genuine me-1">✓ Can help with</span></h3>
+                        <ul class="small text-secondary mb-0 ps-3 d-flex flex-column gap-1">
+                            <li>Highlighting common promotional or repetitive phrasing patterns in English reviews.</li>
+                            <li>Counting exact duplicate reviews inside a submitted batch.</li>
+                            <li>Filtering out non-English reviews and marking them "Not analyzed (non-English)" instead of guessing.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card h-100 p-4">
+                        <h3 class="h6 fw-bold mb-2"><span class="vt-badge vt-badge-uncertain me-1">◇ Cannot tell you</span></h3>
+                        <ul class="small text-secondary mb-0 ps-3 d-flex flex-column gap-1">
+                            <li>Cannot prove a review is authentic or deceptive.</li>
+                            <li>Cannot confirm a purchase.</li>
+                            <li>Only English reviews are analyzed; non-English reviews are excluded.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
-    <!-- Footer -->
     <footer class="footer mt-auto py-4 border-top">
         <div class="container">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-shield-check"></i>
+                    <i class="bi bi-shield-check" aria-hidden="true"></i>
                     <span class="fw-semibold text-color">VeriTrust AI</span>
                 </div>
-                <p class="mb-0 small text-muted">Fake Product Review Detection System &mdash; B.Tech AI &amp; ML Capstone &copy; 2026</p>
+                <p class="mb-0 small text-muted">VeriTrust AI &mdash; B.Tech AI &amp; ML Project &copy; 2026</p>
                 <div class="d-flex gap-3">
                     <a href="{{ url_for('dashboard') }}" class="small">Dashboard</a>
                     <a href="{{ url_for('report') }}" class="small">Project Report</a>
@@ -481,7 +505,7 @@
 
     <!-- Bootstrap 5 Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    
+
     <!-- Custom Javascript -->
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>

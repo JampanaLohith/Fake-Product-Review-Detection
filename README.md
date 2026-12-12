@@ -202,3 +202,9 @@ http://127.0.0.1:5000/
 - [x] **Modern Responsive UI**: Features a beautiful tabbed glassmorphic design supporting dark/light mode switches.
 - [x] **Exportable PDF Reports**: Let users download full predictive verification sheets formatted clean for paper printing (includes print layout stylesheets).
 - [x] **Zero Cloud Cost**: Runs completely offline, avoiding expensive, rate-capped API dependencies.
+
+## Data Privacy, Redistribution & Site Terms
+- Collected marketplace reviews stored under `data/` or `database.db` are **ignored by Git** and must **not** be redistributed publicly.
+- Automated collection may be restricted by e-commerce platforms' Terms of Service. Always use permitted access methods, CSV/paste fallback, or user-initiated browser extension capture.
+- Only SHA-256-hashed author identifiers are stored—raw author names are never persisted in exports or datasets.
+- `LABELING_GUIDE.md` and `DATASET_CARD.md` contain no review text or personal data and may be committed safely.

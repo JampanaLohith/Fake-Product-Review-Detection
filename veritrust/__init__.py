@@ -8,6 +8,8 @@ from veritrust.schemas import (
     REVIEW_SCHEMA_FIELDS,
     detect_language,
     normalize_review,
+    compute_product_key,
+    compute_review_uid,
 )
 from veritrust.registry import PlatformAdapterRegistry
 from veritrust.pipeline import (
@@ -23,6 +25,8 @@ __all__ = [
     "REVIEW_SCHEMA_FIELDS",
     "detect_language",
     "normalize_review",
+    "compute_product_key",
+    "compute_review_uid",
     "PlatformAdapterRegistry",
     "analyze_reviews",
     "parse_csv_reviews",

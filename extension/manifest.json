@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "VeriTrust AI — Review Authenticity Checker",
+  "version": "1.0.0",
+  "description": "Reads visible customer reviews from supported e-commerce pages on your click and sends them to VeriTrust AI for authenticity analysis.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.flipkart.com/*",
+    "https://www.amazon.in/*",
+    "https://www.amazon.com/*",
+    "https://www.myntra.com/*",
+    "https://www.meesho.com/*",
+    "https://www.ajio.com/*",
+    "https://www.croma.com/*",
+    "https://www.reliancedigital.in/*",
+    "https://*.onrender.com/*",
+    "http://127.0.0.1:5000/*",
+    "http://localhost:5000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "VeriTrust AI"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html"
+}

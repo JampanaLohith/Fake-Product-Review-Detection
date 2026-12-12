@@ -5,11 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Academic Project Report - VeriTrust AI</title>
     
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     
@@ -48,17 +43,16 @@
         }
         @media print {
             body {
-                background: white !important;
-                color: black !important;
-                font-family: 'Inter', sans-serif !important;
+                background: #ffffff;
+                color: #000000;
             }
             .no-print {
-                display: none !important;
+                display: none;
             }
             .card {
-                background: white !important;
-                border: 1px solid #ddd !important;
-                box-shadow: none !important;
+                background: #ffffff;
+                border: 1px solid #d4d4d8;
+                box-shadow: none;
             }
             .report-section {
                 page-break-inside: avoid;
@@ -174,7 +168,7 @@
 
                 <h6 class="fw-semibold text-color mt-3">B. Logistic Regression Probability Modelling</h6>
                 <p class="text-secondary small text-justify">
-                    Predicts the probability of a review being Fake (\(y=1\)) utilizing the Sigmoid function:
+                    Predicts the probability of a review leaning Suspicious (\(y=1\)) utilizing the Sigmoid function:
                 </p>
                 <div class="math-block small">
                     $$P(y=1|\mathbf{x}) = \sigma(\mathbf{w}^T \mathbf{x} + b) = \frac{1}{1 + e^{-(\mathbf{w}^T \mathbf{x} + b)}}$$
@@ -191,7 +185,7 @@
                     $$c_i = x_i \cdot w_i$$
                 </div>
                 <p class="text-secondary small text-justify">
-                    If \(c_i > 0\), the feature acts as an indicator of **Fake** reviews. If \(c_i < 0\), it acts as an indicator of **Genuine** reviews.
+                    If \(c_i > 0\), the feature acts as an indicator leaning toward <strong>Suspicious</strong>. If \(c_i < 0\), it acts as an indicator leaning toward <strong>Likely Genuine</strong>.
                 </p>
             </div>
 
@@ -217,25 +211,27 @@
                             </tr>
                         </thead>
                         <tbody>
+                            {% set rf = model_metadata.get('random_forest', {}) if model_metadata else {} %}
+                            {% set lr = model_metadata.get('logistic_regression', {}) if model_metadata else {} %}
                             <tr>
-                                <td><strong>Logistic Regression (Primary Model)</strong></td>
-                                <td>95.14%</td>
-                                <td>94.74%</td>
-                                <td>95.50%</td>
-                                <td>95.12%</td>
+                                <td><strong>{{ model_metadata.get('primary_model_name', 'Random Forest') if model_metadata else 'Random Forest' }} (Primary Model)</strong></td>
+                                <td class="tabular-nums">{{ "%.2f"|format(rf.get('accuracy', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(rf.get('precision', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(rf.get('recall', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(rf.get('f1_score', 0) * 100) }}%</td>
                             </tr>
                             <tr>
-                                <td><strong>Random Forest Classifier</strong></td>
-                                <td>93.06%</td>
-                                <td>92.11%</td>
-                                <td>94.00%</td>
-                                <td>93.04%</td>
+                                <td><strong>{{ model_metadata.get('baseline_model_name', 'Logistic Regression') if model_metadata else 'Logistic Regression' }} (Baseline)</strong></td>
+                                <td class="tabular-nums">{{ "%.2f"|format(lr.get('accuracy', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(lr.get('precision', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(lr.get('recall', 0) * 100) }}%</td>
+                                <td class="tabular-nums">{{ "%.2f"|format(lr.get('f1_score', 0) * 100) }}%</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
                 <p class="text-secondary small mt-2">
-                    *Note: Logistic Regression was selected as the active model due to superior test accuracies and transparent, linear feature explainability mapping.*
+                    Values above are loaded directly from <code>model_metadata.json</code>. The current model was trained mostly on synthetic data. These metrics do not reflect performance on real marketplace reviews.
                 </p>
             </div>
 
@@ -254,8 +250,8 @@
             <div class="report-section pt-4 border-top">
                 <div class="row align-items-center">
                     <div class="col-6">
-                        <span class="badge border border-dark text-black px-3 py-1.5">
-                            <i class="bi bi-patch-check me-1"></i> VERIFIED COMPLETE
+                        <span class="vt-badge">
+                            <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i> Documentation Summary
                         </span>
                     </div>
                     <div class="col-6 text-end text-secondary small">
@@ -271,7 +267,7 @@
     <footer class="footer mt-auto py-4 border-top no-print">
         <div class="container text-center text-secondary">
             <p class="mb-1 small">Fake Product Review Detection using Machine Learning</p>
-            <small class="text-muted">&copy; 2026 VeriTrust AI. Developed for B.Tech AI & ML Curriculum. Production-ready interface.</small>
+            <small class="text-muted">&copy; 2026 VeriTrust AI. Developed for B.Tech AI &amp; ML Curriculum.</small>
         </div>
     </footer>
 
